@@ -1,5 +1,5 @@
 This repository is the app itself: plain HTML, CSS and scripts, opened as a file, with no build step and no server.
-When changing it, read README.md and docs/FORMAT.md, keep it light (no new dependencies without asking), and run the five tests in `tests/` (`unit.js`, `app.js`, `browser.js`, `update.js`, `word.js`).
+When changing it, read README.md and docs/FORMAT.md, keep it light (no new dependencies without asking), and run the six tests in `tests/` (`unit.js`, `app.js`, `browser.js`, `update.js`, `word.js`, `share.js`).
 To publish a change to the app itself, raise `number` in `js/version.js` and say in `news` what is new; everyone's copy then offers it.
 The repository is public.
 Never commit a book (`pages/`, `margin/`, `history/`, `ai/`, `bibliography/`, `sources/`, `book.json`) or a key.

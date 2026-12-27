@@ -17,7 +17,7 @@
   const accept = (c) => { const why = W.editor.replace(c.at, c.about, c.suggest); if (why) return W.toast(why); set(c, 'gone'); };
 
   const place = () => { const m = new Map(); W.editor.doc().forEach((b, pos) => m.set(b.attrs.id, pos)); return (c) => (m.has(c.at) ? m.get(c.at) : 1e9); };
-  const who = (c) => (c.by && c.by !== 'me' ? c.by.replace(/^ai:/, '').replace(/^./, (x) => x.toUpperCase()) : null);
+  const who = (c) => (c.by && c.by !== 'me' ? c.by.replace(/^(ai|reader):/, '').replace(/^./, (x) => x.toUpperCase()) : null);
   const card = (c) => h('article', { class: 'slip ' + c.kind + (A.on === c.id ? ' on' : ''), 'data-item': c.id },
     h('header', null, KIND[c.kind] || 'Comment', who(c) && h('i', null, ' — ' + who(c))),
     c.about && h('button', { class: 'about', title: 'Show it in the text', onclick: () => visit(c) }, '“' + W.clip(c.about, 90) + '”'),

@@ -1,8 +1,14 @@
 /* Writing Interface — what a page is made of, and how it is written down as Markdown.
    A page is a flat row of blocks: paragraphs, headings and quotations. Each has an id that never changes, written at its end
-   as ^id (as Obsidian does), so links, comments and the history can point at one paragraph. Footnotes stand in the text: ^[like this]. */
+   as ^id (as Obsidian does), so links, comments and the history can point at one paragraph. Footnotes stand in the text: ^[like this],
+   equations as $TeX$ or $$TeX$$, and words in another typeface or size as [words]{font="Georgia" size=14}, as pandoc has them. */
 (function (W) {
   const id = { id: { default: null } }, dom = (el) => ({ id: el.getAttribute('data-id') || null });
+  /* Another typeface or size: font="Georgia" size=14, or null if it says nothing we know. */
+  const okFont = (f) => (/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,60}$/u.test(f || '') ? f.trim() : null), okSize = (n) => (+n >= 6 && +n <= 96 ? Math.round(+n * 2) / 2 : null);
+  const face = (s) => { const font = okFont((/(?:^|\s)font="([^"]*)"/.exec(s || '') || [])[1]), size = okSize((/(?:^|\s)size="?([\d.]+)/.exec(s || '') || [])[1]); return font || size ? { font, size } : null; };
+  const faced = (a) => [a.font && 'font="' + a.font + '"', a.size && 'size=' + a.size].filter(Boolean).join(' ');
+  W.fontStack = (f) => (f && f !== 'Courier Prime' ? '"' + f + '", ' : '') + '"Courier Prime", Courier, monospace';
   const schema = new PM.Schema({
     nodes: {
       doc: { content: 'block+' },
@@ -13,38 +19,44 @@
       break: { group: 'inline', inline: true, selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
       footnote: { group: 'inline', inline: true, atom: true, attrs: { text: { default: '' } }, parseDOM: [{ tag: 'sup[data-note]', getAttrs: (el) => ({ text: el.getAttribute('data-note') }) }], toDOM: (n) => ['sup', { class: 'fn', 'data-note': n.attrs.text, title: n.attrs.text }] },
       cite: { group: 'inline', inline: true, atom: true, attrs: { text: {} }, parseDOM: [{ tag: 'span[data-cite]', getAttrs: (el) => ({ text: el.getAttribute('data-cite') }) }], toDOM: (n) => ['span', { class: 'cite', 'data-cite': n.attrs.text }, '[' + n.attrs.text + ']'] },
+      math: { group: 'inline', inline: true, atom: true, attrs: { tex: {}, block: { default: false } }, parseDOM: [{ tag: 'span[data-math]', getAttrs: (el) => ({ tex: el.getAttribute('data-math'), block: el.hasAttribute('data-block') }) }], toDOM: (n) => ['span', { class: 'math', 'data-math': n.attrs.tex, ...(n.attrs.block && { 'data-block': '' }) }, '$' + n.attrs.tex + '$'] },
     },
     marks: {
+      type: { attrs: { font: { default: null }, size: { default: null } }, parseDOM: [{ tag: 'span[data-type]', getAttrs: (el) => face(el.getAttribute('data-type')) || false }], toDOM: (m) => ['span', { 'data-type': faced(m.attrs), style: (m.attrs.font ? 'font-family:' + W.fontStack(m.attrs.font) + ';' : '') + (m.attrs.size ? 'font-size:calc(var(--pt)*' + m.attrs.size + ');' : '') }, 0] },
       link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href]', getAttrs: (el) => ({ href: el.getAttribute('href') }) }], toDOM: (m) => ['a', { href: m.attrs.href, title: m.attrs.href }, 0] },
       strong: { parseDOM: [{ tag: 'strong' }, { tag: 'b' }, { style: 'font-weight=bold' }], toDOM: () => ['strong', 0] },
       em: { parseDOM: [{ tag: 'em' }, { tag: 'i' }, { style: 'font-style=italic' }], toDOM: () => ['em', 0] },
     },
   });
-  const md = (W.md = { schema }), N = schema.nodes, M = schema.marks;
+  const md = (W.md = { schema, okFont, okSize }), N = schema.nodes, M = schema.marks;
 
   /* ---- writing ---- */
   const balanced = (s) => { let d = 0; for (const c of s) { if (c === '[') d++; else if (c === ']' && --d < 0) return false; } return d === 0; };
   const note = (s) => { s = s.replace(/\s*\n\s*/g, ' ').replace(/\\/g, '\\\\'); return '^[' + (balanced(s) ? s : s.replace(/[\[\]]/g, '\\$&')) + ']'; };
-  const esc = (s, linked) => { s = s.replace(/\n/g, ' ').replace(/[\\*]/g, '\\$&').replace(/\^(?=\[|\s*$)/g, '\\^'); return linked ? s.replace(/[\[\]]|(?<!\\)\^/g, '\\$&') : s.replace(/\[(?=\^)|\](?=\()/g, '\\$&'); };
+  const esc = (s, linked, money) => { s = s.replace(/\n/g, ' ').replace(/[\\*]/g, '\\$&').replace(/\^(?=\[|\s*$)/g, '\\^'); if (money) s = s.replace(/\$/g, '\\$'); return linked ? s.replace(/[\[\]]|(?<!\\)\^/g, '\\$&') : s.replace(/\[(?=\^)|\](?=[({])/g, '\\$&'); };
   md.inline = (block) => {
-    const items = [], add = (t, em, strong, link) => { if (!t) return; const p = items[items.length - 1]; if (p && !p.raw && p.em === em && p.strong === strong && p.link === link) p.t += t; else items.push({ t, em, strong, link }); };
+    const items = [], add = (t, em, strong, link, type) => { if (!t) return; const p = items[items.length - 1]; if (p && !p.raw && p.em === em && p.strong === strong && p.link === link && p.type === type) p.t += t; else items.push({ t, em, strong, link, type }); };
     block.forEach((n) => {
       if (n.type === N.break) return items.push({ raw: '\\\n' });
-      if (n.type === N.footnote) return items.push({ raw: note(n.attrs.text) });
-      if (n.type === N.cite) return items.push({ raw: '[' + n.attrs.text + ']', cite: true });
+      const f = M.type.isInSet(n.marks), type = (f && faced(f.attrs)) || null;
+      if (n.type === N.footnote) return items.push({ raw: note(n.attrs.text), type });
+      if (n.type === N.cite) return items.push({ raw: '[' + n.attrs.text + ']', cite: true, type });
+      if (n.type === N.math) return items.push({ raw: (n.attrs.block ? '$$' : '$') + n.attrs.tex + (n.attrs.block ? '$$' : '$'), math: !n.attrs.block, type });
       const em = !!M.em.isInSet(n.marks), strong = !!M.strong.isInSet(n.marks), l = M.link.isInSet(n.marks), link = l ? l.attrs.href : null, [, a, t, z] = /^(\s*)([\s\S]*?)(\s*)$/.exec(n.text);
-      add(a, false, false, link); add(t, em, strong, link); add(z, false, false, link);
+      add(a, false, false, link, type); add(t, em, strong, link, type); add(z, false, false, link, type);
     });
     while (items.length && !(items[items.length - 1].raw || items[items.length - 1].t).replace('\\\n', '').trim()) items.pop();
-    let out = '', em = false, strong = false, link = null;
+    let out = '', em = false, strong = false, link = null, type = null; const money = items.map((i) => (i.raw || i.t) + (i.link || '')).join('').split('$').length > 2;   // one dollar is no equation
     const marks = (e, s) => { if (strong !== s) { out += '**'; strong = s; } if (em !== e) { out += '*'; em = e; } };
     const href = (u) => u.replace(/[()\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
     for (const [at, i] of items.entries()) {
-      const to = i.raw ? null : i.link;
+      const to = i.raw ? null : i.link, face = i.type || null;
+      if (face !== type) { marks(false, false); if (link !== null) { out += '](' + href(link) + ')'; link = null; } if (type) out += ']{' + type + '}'; if (face) out += '['; type = face; }
       if (to !== link) { marks(false, false); if (link !== null) out += '](' + href(link) + ')'; if (to !== null) out += '['; link = to; }
-      marks(!!i.em, !!i.strong); out += i.raw || (at && items[at - 1].cite && i.t[0] === '(' && !out.endsWith('*') && !out.endsWith('](') ? '\\' : '') + esc(i.t, link !== null);
+      marks(!!i.em, !!i.strong); const then = items[at + 1]; if (i.math && then && !then.raw && !then.em && !then.strong && then.link == null && (then.type || null) === type && /^\d/.test(then.t)) { out += '[' + i.raw + ']{}'; continue; }
+      out += i.raw || (at && items[at - 1].cite && /^[({]/.test(i.t) && /\]$/.test(out) ? '\\' : '') + esc(i.t, link !== null || type !== null, money);
     }
-    marks(false, false); if (link !== null) out += '](' + href(link) + ')';
+    marks(false, false); if (link !== null) out += '](' + href(link) + ')'; if (type) out += ']{' + type + '}';
     return out.trim().split('\n').map((l) => l.replace(/^(\s*)(#{1,6}(?=\s)|>|```|\^(?!\[)|---\s*$)/, '$1\\$2')).join('\n');
   };
   /* One block, without its id. */
@@ -56,8 +68,15 @@
   md.isCite = (t) => t.split(';').every((p) => /^\s*(?:[^@]*?\s)?-?@[\w:.#$%&+?<>~\/-]*\w\s*(?:,.*)?$/s.test(p));
   const CITES = /\[([^\[\]\\*]{2,400})\]/g;
 
+  /* Equations: $$on a line of its own$$, or $in the line$, as pandoc tells them from sums of money. */
+  md.MATH = /\$\$((?:\\[\s\S]|[^\\$])+)\$\$|\$(?=[^\s$])((?:\\[\s\S]|[^\\$])*(?:\\[\s\S]|[^\\$\s]))\$(?!\d)/g; const mathAt = new RegExp(md.MATH.source, 'y');
+  const equation = (src, i) => { mathAt.lastIndex = i; const m = mathAt.exec(src), tex = m && W.math.clean(m[1] || m[2]); return tex ? { tex, block: !!m[1], end: i + m[0].length } : null; };
+  /* [words]{font="Georgia" size=14}: the words, what is said of them, and where it ends. */
+  const span = (src, i) => { let d = 0, j = i; for (; j < src.length; j++) { if (src[j] === '\\') j++; else if (src[j] === '$') { const e = equation(src, j); if (e) j = e.end - 1; } else if (src[j] === '[') d++; else if (src[j] === ']' && !--d) break; } const m = j < src.length && src[j + 1] === '{' ? /^\{([^{}\n]*)\}/.exec(src.slice(j + 1, j + 140)) : null, f = m && face(m[1]); return m && (f || !m[1].trim()) ? { inner: src.slice(i + 1, j), face: f, end: j + 1 + m[0].length } : null; };
+
   /* ---- reading ---- */
   const LIST = /^\s*([-+*]|\d+[.)])\s/;
+  const typed = (marks) => marks.filter((k) => k.type === M.type);
   function inline(src, notes, outer = [], literal = false) {
     const out = []; let buf = '', em = false, strong = false, i = 0;
     const marks = () => { let m = outer; if (em) m = M.em.create().addToSet(m); if (strong) m = M.strong.create().addToSet(m); return m; };
@@ -70,11 +89,13 @@
       if (c === '^' && src[i + 1] === '[') {
         let d = 0, j = i + 1, t = '';
         for (; j < src.length; j++) { if (src[j] === '\\' && j + 1 < src.length) { t += src[++j]; continue; } if (src[j] === '[') { if (d++) t += '['; } else if (src[j] === ']') { if (!--d) break; t += ']'; } else t += src[j]; }
-        if (!d && j < src.length) { flush(); out.push(N.footnote.create({ text: t.replace(/\n/g, ' ') })); i = j + 1; continue; }
+        if (!d && j < src.length) { flush(); out.push(N.footnote.create({ text: t.replace(/\n/g, ' ') }, null, typed(outer))); i = j + 1; continue; }
       }
       let m;
-      if (c === '[' && (m = /^\[([^\[\]\\*]{2,400})\](?!\()/.exec(rest)) && md.isCite(m[1])) { flush(); out.push(N.cite.create({ text: m[1].replace(/\s+/g, ' ').trim() })); i += m[0].length; continue; }
-      if (c === '[' && (m = /^\[\^([^\]\s]+)\]/.exec(rest)) && notes.has(m[1])) { flush(); out.push(N.footnote.create({ text: notes.get(m[1]) })); i += m[0].length; continue; }
+      if (c === '$' && (m = equation(src, i))) { flush(); out.push(N.math.create({ tex: m.tex, block: m.block }, null, typed(outer))); i = m.end; continue; }
+      if (c === '[' && src.includes(']{', i) && (m = span(src, i))) { flush(); out.push(...inline(m.inner, notes, m.face ? M.type.create(m.face).addToSet(marks()) : marks())); i = m.end; continue; }
+      if (c === '[' && (m = /^\[([^\[\]\\*]{2,400})\](?!\()/.exec(rest)) && md.isCite(m[1])) { flush(); out.push(N.cite.create({ text: m[1].replace(/\s+/g, ' ').trim() }, null, typed(outer))); i += m[0].length; continue; }
+      if (c === '[' && (m = /^\[\^([^\]\s]+)\]/.exec(rest)) && notes.has(m[1])) { flush(); out.push(N.footnote.create({ text: notes.get(m[1]) }, null, typed(outer))); i += m[0].length; continue; }
       if (c === '[' && (m = /^\[((?:\\[\s\S]|[^\[\]\\])*)\]\(([^()\s]+)\)/.exec(rest)) && m[1]) { flush(); out.push(...inline(m[1], notes, M.link.create({ href: m[2] }).addToSet(marks()))); i += m[0].length; continue; }
       if (c === '*' && !literal) {
         const n = /^\*+/.exec(rest)[0].length, blank = (x) => !x || /\s/.test(x);
@@ -115,8 +136,8 @@
   md.parseInline = (text) => inline(text, new Map());
 
   /* Plain words, for counting, searching and labels. */
-  md.plain = (text) => String(text || '').replace(/(^|\s)\^[\w-]+[ \t]*$/gm, '').replace(/\^\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/(^|[^\\])\[((?:\\.|[^\[\]\\])*)\]\([^()\s]+\)/g, '$1$2').replace(/(^|[^\\])\*+/g, '$1').replace(/\\\n/g, ' ').replace(/\\([!-/:-@[-`{-~])/g, '$1');
-  md.words = (text) => (md.plain(text).replace(CITES, (m, t) => (md.isCite(t) ? ' ' : m)).match(/[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu) || []).length;
+  md.plain = (text) => String(text || '').replace(/(^|\s)\^[\w-]+[ \t]*$/gm, '').replace(/\^\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/(^|[^\\])\[((?:\\.|[^\[\]\\]|\[[^\[\]]*\])*)\]\{(?:(?:font|size)=[^{}]*)?\}/g, '$1$2').replace(md.MATH, (m, a, b) => a || b).replace(/(^|[^\\])\[((?:\\.|[^\[\]\\])*)\]\([^()\s]+\)/g, '$1$2').replace(/(^|[^\\])\*+/g, '$1').replace(/\\\n/g, ' ').replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  md.words = (text) => (md.plain(String(text || '').replace(md.MATH, ' ')).replace(CITES, (m, t) => (md.isCite(t) ? ' ' : m)).match(/[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu) || []).length;
   /* The pages a text links to. */
   md.links = (text) => [...new Set([...String(text || '').matchAll(/\]\(([^()\s:#]+)\.md(?:#[^()\s]*)?\)/g)].map((m) => { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }))];
 })(window.W);

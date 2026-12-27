@@ -3,7 +3,7 @@
 ```
 my-book/
   pages/<id>.md        a page or a question; the file name is its id
-  book.json            title, order of the pages, places on the map
+  book.json            title, order of the pages, places on the map, typeface and size
   margin/<id>.json     comments and to-do items of a page
   history/<id>.jsonl   every change to it
   bibliography/        references; every .json (CSL) and .bib file in it is read
@@ -33,6 +33,8 @@ Few people were.^[See [@goody1977, p. 81].] Compare [Lists](lists-before-writing
 - Every paragraph, heading and quotation ends with ` ^id`, which never changes. A file without them can be dropped in; they are added when it is first edited.
 - Footnotes stand in the text, `^[like this]`. `[^1]` with a definition is also read. `*italic*`, `**bold**`, `> quotation`; `\` at the end of a line breaks it.
 - `[@key, p. 42]`, `[see @key; -@other]`: citations, as pandoc and Zotero write them. The key is Better BibTeX's, or else author, year and first word, as in Second Brain.
+- `$x^2$` is an equation in TeX, `$$x^2$$` one on a line of its own. As in pandoc, a dollar before a space, or a closing one before a digit, is money; `\$` always is.
+- `[words]{font="Georgia" size=14}`: another typeface or size, in points, as pandoc's spans.
 - Lists, tables and code are kept as text, not laid out.
 
 ## The history
@@ -41,7 +43,11 @@ One JSON object a line: `{ "t": time, "set": { id: text }, "del": [ids], "order"
 
 ## The margin
 
-`[{ id, kind, text, at, about, suggest, by, t, state }]`: `kind` is `question`, `missing`, `reading`, `check`, `grammar` or `todo`; `at` a paragraph; `about` words in it; `state` `open`, `todo`, `done` or `gone`.
+`[{ id, kind, text, at, about, suggest, by, t, state }]`: `kind` is `question`, `missing`, `reading`, `check`, `grammar`, `todo`, or `comment` from a reader, whose `by` is then `reader:Name`; `at` a paragraph; `about` words in it; `state` `open`, `todo`, `done` or `gone`.
+
+## A reading copy
+
+One HTML file, with the chosen pages and the references cited in them. Its security policy lets it load and send nothing. A reader's comments stay in their browser until they copy or save them: a readable list, then `[writing-interface:…]`, which is base64 of `{ book, by, items: [{ id, page, at, about, text, t }] }`. The app files each `id` once.
 
 ## Shared with an AI
 

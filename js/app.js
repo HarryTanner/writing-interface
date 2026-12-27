@@ -15,7 +15,8 @@
   /* A version is kept when you pause, move to another paragraph, or leave. */
   A.log = () => { clearTimeout(logTimer); logTimer = null; const p = A.page; if (!p) return; const blocks = md.blocks(E.doc()).map((b) => ({ id: b.id, text: b.text })); return S.turn(async () => { if ((await W.history.record(p.id, blocks)) && A.page === p && W.margin.tab === 'versions') W.margin.draw(); }); };
   A.keep = async () => { A.log(); await A.save(); };
-  const writeBook = () => { clearTimeout(bookTimer); bookTimer = null; S.turn(() => S.write('book.json', JSON.stringify({ app: 'writing-interface', format: 1, id: book.id, title: book.title, order: book.order, places: book.places, view: book.view }, null, 1))); };
+  const writeBook = () => { clearTimeout(bookTimer); bookTimer = null; S.turn(() => S.write('book.json', JSON.stringify({ app: 'writing-interface', format: 1, id: book.id, title: book.title, order: book.order, places: book.places, view: book.view, font: W.face.font, size: W.face.size }, null, 1))); };
+  A.typed = () => { saveBook(); E.refit(); };
   const saveBook = () => { clearTimeout(bookTimer); bookTimer = setTimeout(writeBook, 400); };
 
   /* Everything written down, before the page is loaded again. False when something could not be. */
@@ -84,6 +85,19 @@
     let made; try { made = await W.word.make({ title, pages, whole: !only }); } catch (e) { console.warn(e); return W.toast('The Word file could not be made: ' + e.message); }
     W.word.save(made.blob, title); const no = made.unknown;
     W.toast('“' + W.clip(title, 40) + '” is in your downloads.' + (no.length ? ' Not in your bibliography, so left as you typed it: ' + W.clip(no.join(', '), 90) + '.' : ''));
+  };
+
+  /* ---- sharing ---- */
+  A.reading = async () => {
+    fresh(); const pages = listed().map((id) => A.pages.get(id)); if (!pages.length) return W.toast('There is no page in this book yet.'); const o = await W.share.ask(pages, A.view === 'page' && A.page ? A.page.id : null, book.title || S.name); if (!o) return;
+    W.save(new Blob([W.share.make({ ...o, book: book.id })], { type: 'text/html' }), o.title, '.html'); W.toast('The reading copy is in your downloads. Send that file as you would any other.');
+  };
+  A.bringComments = async () => {
+    const got = await W.share.bring(); if (!got) return; if (got.book !== book.id) return W.toast('Those comments are on another book.');
+    const by = new Map(); let lost = 0, had = 0, n = 0, first = null; for (const c of got.items) { const p = A.pages.get(c.page); if (!p) { lost++; continue; } if (!by.has(c.page)) by.set(c.page, []); by.get(c.page).push(c.item); }
+    for (const [id, items] of by) { const open = A.page && A.page.id === id && W.margin.page === id, was = open ? W.margin.items : await S.turn(() => W.margin.read(id)); if (!was) return; const more = items.filter((c) => !was.some((w) => w.id === c.id)); had += items.length - more.length; if (!more.length) continue; n += more.length; first = first || id; if (open) { first = id; await W.margin.add(more); } else await S.turn(() => S.write('margin/' + id + '.json', JSON.stringify([...was, ...more], null, 1))); }
+    if (S.failed) return; if (first) { await A.open(first); document.body.classList.remove('no-margin'); W.margin.go('comments'); }
+    W.toast((n ? W.count(n, 'comment') + ' from ' + got.by + ' in the margin' + (by.size > 1 ? ' of ' + W.count(by.size, 'page') : '') + '.' : 'Nothing new from ' + got.by + '.') + (had && n ? ' You already had ' + had + '.' : '') + (lost ? ' ' + W.count(lost, 'comment') + ' on pages no longer in the book: left out.' : ''));
   };
 
   /* ---- the outline ---- */
@@ -200,7 +214,7 @@
     S.open(root, kind); let got; try { got = await S.load(); } catch (e) { return W.toast('This folder cannot be opened: ' + e.message); }
     if (kind === 'folder') S.remember(root); A.pages = new Map(got.pages.map((p) => [p.id, p])); used = got.used; const b = got.book || {};
     book.id = typeof b.id === 'string' ? b.id : W.rand(8); if (!b.id) saveBook(); book.title = typeof b.title === 'string' ? b.title : ''; book.order = Array.isArray(b.order) ? b.order : []; book.places = b.places && typeof b.places === 'object' ? b.places : {}; book.view = b.view && Number.isFinite(b.view.k) ? b.view : null;
-    $('#welcome').hidden = true; $('#app').hidden = false; W.ai.wipe();                    // a copy left when the window was closed
+    W.face.use(b); $('#welcome').hidden = true; $('#app').hidden = false; W.ai.wipe();                    // a copy left when the window was closed
     await W.sources.open();
     let last = null; try { last = localStorage.getItem('writing-interface-page'); } catch (e) { /* none */ }
     const open = A.pages.has(last) && A.pages.get(last).type === 'page' ? last : listed()[0];
@@ -211,6 +225,8 @@
   E.start($('#text')); W.update.start();
   $('#go-page').onclick = () => A.page && show('page'); $('#go-map').onclick = () => { if (logTimer) A.log(); show('map'); };
   $('#ai').onclick = A.toggleAI; $('#sound').onclick = () => { W.type.setSound(!W.type.sound); chrome(); if (W.type.sound) W.type.play('key'); }; $('#show-book').onclick = () => side0('no-book'); $('#show-margin').onclick = () => side0('no-margin'); $('#export').onclick = (e) => { const r = e.target.getBoundingClientRect(), page = A.view === 'page' && A.page; W.menu(r.left, r.bottom + 6, '', [['The whole book, for Word', () => A.word()], page && ['This page, for Word', () => A.word(page)], page && ['Print this page, or save as PDF', () => print()]]); };
+  $('#type').onmousedown = (e) => e.preventDefault(); $('#type').onclick = (e) => { const r = e.target.getBoundingClientRect(); W.face.menu(r.left, r.bottom + 6); };
+  $('#share').onclick = (e) => { const r = e.target.getBoundingClientRect(); W.menu(r.left, r.bottom + 6, '', [['A reading copy to send…', A.reading], ['Bring in a reader’s comments…', A.bringComments]]); };
   $('#book-name').onclick = async () => { const t = await W.ask('What is the book called?', { value: book.title || S.name }); if (t) { book.title = t; saveBook(); chrome(); } };
   for (const b of document.querySelectorAll('[data-do]')) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => E.commands[b.dataset.do](); if (b.dataset.key) b.title += ' (' + E.keyName(b.dataset.key) + ')'; }
   const title = $('#title'); title.oninput = () => { if (!A.page) return; A.page.title = title.value.trim() || 'Untitled'; A.touch(A.page); outline(); chrome(); W.ai.changed(); };

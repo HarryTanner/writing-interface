@@ -1,6 +1,6 @@
 # Writing Interface
 
-A typewriter for a book. One typeface, one page at a time, and a map on which the book comes together.
+A typewriter for a book. One page at a time, and a map on which the book comes together.
 
 ## Run it
 
@@ -20,6 +20,8 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 - `Ctrl+Alt+F` adds a footnote. Type it at the foot of the page; `Enter` takes you back.
 - `Ctrl+Shift+Enter` adds something to the page's to-do list.
 - `[@` (or `Ctrl+Alt+C`) cites a source: type `goody, 81` to find the work and give the page.
+- `$x^2$` becomes an equation as you type the second dollar. `$$`, or `Ctrl+Alt+M`, opens a window that shows it as you write, with buttons for the usual signs. Click an equation to change it.
+- **Type** sets the typeface and size of the whole book or, with words selected, of those words. It lists the typefaces found on your computer; *Another typeface…* takes any other by name.
 - Text is justified, with words hyphenated where the browser can.
 - **Export → Print this page** prints it, or saves it as a PDF, with the notes and references at the end.
 
@@ -62,6 +64,22 @@ Every change is recorded when you pause. **Margin → Versions** shows what you 
 The app works out which sentence was which by comparing words, so one that was rewritten entirely may count as new; its paragraph still has it.
 Each entry carries the fingerprint of the one before, as in a blockchain, so a record altered later shows. It is a check against accidents and casual changes, not proof against someone who rewrites the whole file.
 
+## Sharing
+
+**Without a login.** **Share → A reading copy to send** makes one file of the pages you tick. Send it by e-mail or however you like; it opens in any browser, also on a telephone.
+
+- It holds those pages and the references cited in them. Not your comments, to-dos, notes, questions, earlier versions, or the titles of other pages.
+- The reader selects words, or taps a paragraph, and comments. **Send…** gives them a message to send you. The page itself sends nothing.
+- **Share → Bring in a reader's comments**: paste that message, or choose the file. They appear in the margin of their pages, with the reader's name. The same message twice does no harm. They are not shown to an AI.
+- Whoever has the file can read it and pass it on. It cannot be taken back, and does not change when you go on writing.
+
+**With a login.** Keep the book in a folder that Google Drive, OneDrive or Dropbox keeps on your computer, and share that folder there. The others open it with this app, each signed in to that service with their own account.
+
+- Everyone in it sees and can change the whole book, with its margin and history.
+- Work on different pages at the same time, never on the same one: if two people change a page at once, one version is set aside in `conflicts/`, or by the service as a copy of its own.
+
+An equation needs a mathematical typeface for tall brackets. Windows (Cambria Math) and recent Macs (STIX Two Math) have one; some telephones do not, and show small ones.
+
 ## An AI beside you
 
 **AI: off** is how it starts. Press it, and *this page only* is shared:
@@ -85,7 +103,7 @@ It writes nothing in your text. Leaving the page, or pressing the button again, 
 **Export** makes a Word file of the page or of the whole book, in your browser. It arrives in your downloads; nothing is sent anywhere.
 
 - The whole book has a title page, contents, each page as a chapter in the order of the outline, and the references. Questions stay out, and so does the line *Builds on… Leads to…* that **Write this** put at the head of a page, unless you changed it.
-- Headings, footnotes and links are Word's own. It looks like a typescript: Courier New, double spaced, justified, A4. Change the style *Normal* in Word and the whole book follows.
+- Headings, footnotes and links are Word's own. It looks like a typescript: double spaced, justified, A4, in the typeface and size you set under **Type** (Courier Prime becomes Courier New, which every computer has). Equations are Word's own, and can be edited there. Change the style *Normal* in Word and the whole book follows.
 - For page numbers in the contents, right-click them in Word and choose *Update Field*.
 - **Citations stay alive.** With Zotero running, open Zotero's tab in Word and press *Refresh*. *Document Preferences* changes the style, and a click on a citation with *Add/Edit Citation* changes it. It begins as Chicago, author and year, so *p. 81* becomes *81*.
 - A citation that is not in your bibliography is left as you typed it, and named when the file is made.
@@ -108,12 +126,12 @@ Your book is not touched. If a file cannot be written, the old version is put ba
 
 ## Not yet
 
-Going back sentence by sentence; sharing; cloud.
+A link that always shows the latest text; writing together on one page; cloud.
 All reading and writing goes through `js/store.js`, so a cloud back end replaces that one file.
 
 ## Development
 
-No dependencies, except Playwright for four of the tests. None uses the network.
+No dependencies, except Playwright for five of the tests. None uses the network.
 
 ```bash
 node tests/unit.js
@@ -133,6 +151,10 @@ node tests/update.js
 
 ```bash
 node tests/word.js
+```
+
+```bash
+node tests/share.js
 ```
 
 `vendor/prosemirror.js` is [ProseMirror](https://prosemirror.net) (MIT) in one file. To rebuild it, run `npm install && npm run build` in `tools/vendor`.

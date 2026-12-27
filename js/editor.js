@@ -39,6 +39,18 @@
     return hit || home;
   };
 
+  /* The typeface and size of the selected words, null for the book's own; or null when nothing is selected. */
+  E.chosen = () => {
+    const { from, to, empty } = E.view.state.selection; if (empty) return null; let font, size, mixed = false;
+    E.doc().nodesBetween(from, to, (n) => { if (!n.isInline || n.type === N.break) return; const m = M.type.isInSet(n.marks), a = m ? m.attrs : { font: null, size: null }; if (font === undefined) { font = a.font; size = a.size; } else { if (font !== a.font) { font = ''; mixed = true; } if (size !== a.size) { size = 0; mixed = true; } } });
+    return { ...(font != null && { font }), ...(size != null && { size }), mixed };
+  };
+  E.setType = (o) => {
+    const { from, to } = E.view.state.selection, tr = E.view.state.tr;
+    E.doc().nodesBetween(from, to, (n, pos) => { if (!n.isInline) return; const a = Math.max(from, pos), b = Math.min(to, pos + n.nodeSize), m = M.type.isInSet(n.marks), t = { ...(m ? m.attrs : { font: null, size: null }), ...o }; tr.removeMark(a, b, M.type); if (t.font || t.size) tr.addMark(a, b, M.type.create(t)); });
+    E.view.dispatch(tr);
+  };
+
   const heading = (level) => (state, dispatch) => { const b = state.selection.$from.parent; return PM.setBlockType(b.type === N.heading && b.attrs.level === level ? N.paragraph : N.heading, b.type === N.heading && b.attrs.level === level ? { id: b.attrs.id } : { id: b.attrs.id, level })(state, dispatch); };
   const quote = (state, dispatch) => { const b = state.selection.$from.parent; return PM.setBlockType(b.type === N.quote ? N.paragraph : N.quote, { id: b.attrs.id })(state, dispatch); };
   const run = (cmd) => () => { cmd(E.view.state, E.view.dispatch, E.view); E.view.focus(); };
@@ -55,6 +67,7 @@
 
   E.commands = {
     heading: () => run((s, d) => heading(1)(s, d))(), sub: () => run((s, d) => heading(2)(s, d))(), quote: run(quote), em: run(PM.toggleMark(M.em)), strong: run(PM.toggleMark(M.strong)),
+    math: async () => { const s = E.view.state.selection, words = s.empty ? '' : E.doc().textBetween(s.from, s.to, ' '); const e = await W.math.ask({ tex: words }); if (e && e !== 'remove') E.view.dispatch(E.view.state.tr.replaceSelectionWith(N.math.create(e), true)); E.view.focus(); },
     footnote: () => { const s = E.view.state, at = s.selection.to; E.view.dispatch(s.tr.insert(at, N.footnote.create()).setMeta('note', true)); let n = 0; E.view.state.doc.nodesBetween(0, at, (x) => { if (x.type === N.footnote) n++; }); notes(); const box = W.$('#footnotes').querySelectorAll('textarea')[n]; if (box) box.focus(); },
     cite: async () => { const box = E.inNote(), text = await W.app.pickSource(); if (text) E.cite(text, box); else if (!box) E.view.focus(); },
     link: async () => {
@@ -66,7 +79,7 @@
   };
   const C = E.commands, keys = {
     'Mod-z': PM.undo, 'Mod-Shift-z': PM.redo, 'Mod-y': PM.redo, 'Mod-i': PM.toggleMark(M.em), 'Mod-b': PM.toggleMark(M.strong), 'Mod-Alt-1': heading(1), 'Mod-Alt-2': heading(2), 'Mod-Alt-3': heading(3), 'Mod-Alt-0': PM.setBlockType(N.paragraph),
-    'Mod-Alt-q': quote, 'Mod-Alt-f': () => { C.footnote(); return true; }, 'Mod-Alt-c': () => { C.cite(); return true; }, 'Mod-k': () => { C.link(); return true; }, 'Mod-Shift-Enter': () => { W.margin.newTodo(); return true; }, 'Shift-Enter': hardBreak, Enter: enter, Backspace: plainAtStart,
+    'Mod-Alt-q': quote, 'Mod-Alt-f': () => { C.footnote(); return true; }, 'Mod-Alt-m': () => { C.math(); return true; }, 'Mod-Alt-c': () => { C.cite(); return true; }, 'Mod-k': () => { C.link(); return true; }, 'Mod-Shift-Enter': () => { W.margin.newTodo(); return true; }, 'Shift-Enter': hardBreak, Enter: enter, Backspace: plainAtStart,
   };
   const rule = (re, type, attrs) => PM.textblockTypeInputRule(re, type, attrs), keep = (more) => () => ({ id: E.view.state.selection.$from.parent.attrs.id, ...more });
   const rules = PM.inputRules({ rules: [rule(/^#\s$/, N.heading, keep({ level: 1 })), rule(/^##\s$/, N.heading, keep({ level: 2 })), rule(/^###\s$/, N.heading, keep({ level: 3 })), rule(/^>\s$/, N.quote, keep())] });
@@ -87,15 +100,22 @@
         if (text === '@' && from === to && before.endsWith('[')) { cited(from); return true; }
         const m = text === ']' && from === to && /\[([^\[\]\\*\ufffc]{2,400})$/.exec(before);
         if (m && md.isCite(m[1])) { v.dispatch(v.state.tr.replaceWith(from - m[0].length, from, N.cite.create({ text: m[1].trim() }))); return true; }
+        /* $x^2$ becomes an equation as the second dollar is typed; $$ opens the window for one. A sum of money stays as it is. */
+        if (text === '$' && from === to) {
+          if (/(^|[^\\$])\$$/.test(before)) { v.dispatch(v.state.tr.delete(from - 1, from)); W.math.ask({ block: true }).then((e) => { if (e && e !== 'remove') v.dispatch(v.state.tr.replaceSelectionWith(N.math.create(e), true)); v.focus(); }); return true; }
+          const e = /\$([^\s$\ufffc](?:[^$\ufffc]*[^\s$\ufffc])?)$/.exec(before); if (e && (/[\\^_=+<>]/.test(e[1]) || /^[a-z]$/i.test(e[1]) || /^[a-z][\w\s]*[-*\/]/i.test(e[1]))) { v.dispatch(v.state.tr.replaceWith(from - e[0].length, from, N.math.create({ tex: W.math.clean(e[1]) }))); return true; }
+        }
         if (text !== '[' || from !== to || v.state.doc.textBetween(Math.max(0, from - 1), from) !== '[') return false; v.dispatch(v.state.tr.delete(from - 1, from)); C.link(); return true;
       },
-      nodeViews: { cite: (node) => { const dom = W.h('span', { class: 'cite', contentEditable: 'false' }); dom.dataset.cite = node.attrs.text; name(dom); return { dom, ignoreMutation: () => true }; } },
+      nodeViews: { cite: (node) => { const dom = W.h('span', { class: 'cite', contentEditable: 'false' }); dom.dataset.cite = node.attrs.text; name(dom); return { dom, ignoreMutation: () => true }; }, math: (node) => ({ dom: W.h('span', { class: 'math' + (node.attrs.block ? ' block' : ''), contentEditable: 'false', title: node.attrs.tex, innerHTML: W.math.html(node.attrs.tex, node.attrs.block) }), ignoreMutation: () => true }) },
       handleDOMEvents: {
         keydown: (v, e) => { if (!e.repeat || e.key.length === 1) W.type.heard(e); document.body.classList.add('typing'); return false; },
         pointerdown: () => { mouse = true; return false; },
         click: (v, e) => { const a = e.target.closest && e.target.closest('a'), p = e.target.closest && e.target.closest('.pencil'); if (a) { e.preventDefault(); link(a, e); return true; } if (p) W.margin.show(p.dataset.comment); return false; },
       },
-      handleClickOn: (v, pos, node, at, e) => { if (node.type === N.cite) { W.app.citeMenu(node.attrs.text, e, (t) => { const n = v.state.doc.nodeAt(at); if (n && n.type === N.cite) v.dispatch(t ? v.state.tr.setNodeMarkup(at, null, { text: t }) : v.state.tr.delete(at, at + 1)); v.focus(); }); return true; } if (node.type !== N.footnote) return false; let n = 0; v.state.doc.nodesBetween(0, at, (x, p) => { if (x.type === N.footnote && p < at) n++; }); const box = W.$('#footnotes').querySelectorAll('textarea')[n]; if (box) { box.focus(); W.type.hold(v, desk, box.getBoundingClientRect()); } return true; },
+      handleClickOn: (v, pos, node, at, e) => {
+        if (node.type === N.math) { W.math.ask(node.attrs).then((o) => { const n = v.state.doc.nodeAt(at); if (o && n && n.type === N.math) v.dispatch(o === 'remove' ? v.state.tr.delete(at, at + 1) : v.state.tr.setNodeMarkup(at, null, o, n.marks)); v.focus(); }); return true; }
+        if (node.type === N.cite) { W.app.citeMenu(node.attrs.text, e, (t) => { const n = v.state.doc.nodeAt(at); if (n && n.type === N.cite) v.dispatch(t ? v.state.tr.setNodeMarkup(at, null, { text: t }) : v.state.tr.delete(at, at + 1)); v.focus(); }); return true; } if (node.type !== N.footnote) return false; let n = 0; v.state.doc.nodesBetween(0, at, (x, p) => { if (x.type === N.footnote && p < at) n++; }); const box = W.$('#footnotes').querySelectorAll('textarea')[n]; if (box) { box.focus(); W.type.hold(v, desk, box.getBoundingClientRect()); } return true; },
     });
     document.addEventListener('pointermove', () => document.body.classList.remove('typing'));
   };
@@ -122,7 +142,7 @@
   /* The notes at the foot of the page. */
   const all = () => { const out = []; E.view.state.doc.descendants((n, pos) => { if (n.type === N.footnote) out.push({ pos, text: n.attrs.text }); }); return out; };
   /* The note as it will read, with its citations in words. */
-  const shown = (t) => { const p = t.nextSibling, s = W.sources.show(t.value); p.textContent = s; p.classList.toggle('differs', s !== t.value); };
+  const shown = (t) => { const p = t.nextSibling, s = W.sources.show(t.value); W.math.fill(p, s); p.classList.toggle('differs', s !== t.value || !!p.querySelector('math')); };
   /* The works cited on this page, in the text and in the notes. */
   E.cited = () => { const out = new Set(), add = (t) => (W.sources.parts(t) || []).forEach((c) => out.add(c.key)); E.doc().descendants((n) => { if (n.type === N.cite) add(n.attrs.text); else if (n.type === N.footnote) W.sources.keys(n.attrs.text).forEach((k) => out.add(k)); }); return [...out]; };
   let had = null;
@@ -141,6 +161,7 @@
     list.forEach((n, i) => { const t = box.children[i].firstChild; if (t.value !== n.text) t.value = n.text; fit(t); shown(t); }); refs();
   }
 
+  E.refit = () => W.$('#footnotes').querySelectorAll('textarea').forEach(fit);
   E.load = (p) => { E.page = p.id; E.view.updateState(state(md.read(p.body))); notes(); };
   E.doc = () => E.view.state.doc;
   E.block = () => { const $f = E.view.state.selection.$from; return $f.depth ? $f.node(1) : null; };
@@ -167,7 +188,7 @@
   };
   E.replace = (id, words, text) => {
     const r = E.find(id, words); if (!r || r.to <= r.from) return 'Those words have changed since.'; let note = false;
-    E.view.state.doc.nodesBetween(r.from, r.to, (n) => { if (n.type === N.footnote) note = true; }); if (note) return 'There is a footnote inside those words. Please make this change by hand.';
+    E.view.state.doc.nodesBetween(r.from, r.to, (n) => { if (n.isAtom && !n.isText && n.type !== N.break) note = true; }); if (note) return 'There is a footnote, a citation or an equation inside those words. Please make this change by hand.';
     const marks = E.view.state.doc.resolve(r.from + 1).marks(), nodes = md.parseInline(text).filter((n) => n.isText).map((n) => n.mark(marks.reduce((s, m) => m.addToSet(s), n.marks)));
     E.view.dispatch(nodes.length ? E.view.state.tr.replaceWith(r.from, r.to, nodes) : E.view.state.tr.delete(r.from, r.to)); return null;
   };

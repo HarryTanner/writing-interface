@@ -60,9 +60,11 @@ window.W = window.W || {};
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     document.body.append(d); d.showModal(); look();
   });
+  /* A file for the downloads. */
+  W.save = (blob, name, ending) => { const a = W.h('a', { href: URL.createObjectURL(blob), download: (name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Book') + ending }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   /* A few buttons beside the pointer. */
   W.menu = (x, y, title, items) => {
-    W.closeMenu(); const el = W.h('div', { id: 'menu', role: 'menu' }, title && W.h('p', null, title), items.filter(Boolean).map(([label, fn]) => W.h('button', { role: 'menuitem', onclick: () => { W.closeMenu(); fn(); } }, label)));
+    W.closeMenu(); const el = W.h('div', { id: 'menu', role: 'menu' }, title && W.h('p', null, title), items.filter(Boolean).map((i) => (i.nodeType ? i : ((label, fn) => W.h('button', { role: 'menuitem', onclick: () => { W.closeMenu(); fn(); } }, label))(...i))));
     document.body.append(el); el.style.left = Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + 'px';
   };
   W.closeMenu = () => { const m = W.$('#menu'); if (m) m.remove(); };
