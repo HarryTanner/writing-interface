@@ -29,5 +29,6 @@ const plain = (s) => s.replace(/&#(\d+);/g, (m, c) => String.fromCharCode(c)), c
   // One page alone.
   const [one, g] = await get('This page'); assert.strictEqual(one, 'Lists before writing.docx'); assert.ok(!/How|TOC/.test(g['word/document.xml'].replace(/<w:instrText[\s\S]*?<\/w:instrText>/g, '')) && !/w:anchor/.test(g['word/document.xml']));
   assert.deepStrictEqual(await page.evaluate(() => ['81', 'p. xii', '§ 4', 'passim', '', 'p. 12f.', 'fig. 2a'].map(W.word.place)), [{ label: 'page', locator: '81' }, { label: 'page', locator: 'xii' }, { label: 'section', locator: '4' }, { suffix: ', passim' }, {}, { label: 'page', locator: '12f.' }, { label: 'figure', locator: '2a' }]);
+  assert.match(f['word/styles.xml'], /w:styleId="Normal">.*?<w:jc w:val="both"\/>/);
   assert.deepStrictEqual(errors, []); await browser.close(); fs.rmSync(dir, { recursive: true }); console.log('word test passed');
 })().catch((e) => { console.error(e); process.exit(1); });

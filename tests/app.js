@@ -31,6 +31,7 @@ const listen = (last) => new Promise((res, rej) => execFile('sh', [at('ai/wait.s
   const y = () => page.evaluate(() => Math.round(W.editor.view.coordsAtPos(W.editor.view.state.selection.head).top)); const ys = [];
   for (let i = 0; i < 6; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('Another paragraph that goes on for a good while, so that it needs more than the one line it began on.'); await page.waitForTimeout(260); ys.push(await y()); }
   assert.ok(Math.max(...ys) - Math.min(...ys) <= 3, 'the line moved: ' + ys); await shot('page');
+  assert.deepStrictEqual(await page.evaluate(() => { const v = W.editor.view, doc = v.state.doc, b = [...v.dom.querySelectorAll('p')].find((p) => p.getBoundingClientRect().height > 40) || null; if (!b) return [doc.childCount, 0]; const r = document.createRange(), t = b.firstChild, right = b.getBoundingClientRect().right; let best = 0; for (let i = 0; i < t.length; i++) { if (/\s/.test(t.data[i])) continue; r.setStart(t, i); r.setEnd(t, i + 1); best = Math.max(best, r.getBoundingClientRect().right); } return Math.abs(best - right) < 1.5; }), true, 'the text reaches the right edge');
   await page.evaluate(() => { while (W.editor.doc().childCount > 3) W.editor.view.dispatch(W.editor.view.state.tr.delete(W.editor.doc().content.size - W.editor.doc().lastChild.nodeSize, W.editor.doc().content.size)); }); await saved();
 
   // Splitting keeps the id with the text; nothing has two.
@@ -38,8 +39,15 @@ const listen = (last) => new Promise((res, rej) => execFile('sh', [at('ai/wait.s
   await page.keyboard.press('Enter'); assert.deepStrictEqual(await page.evaluate((id) => { const a = []; W.editor.doc().forEach((b) => a.push(b.attrs.id)); return [a.indexOf(id), new Set(a).size === a.length]; }, id0), [1, true]); await page.keyboard.press('Backspace');
 
   // The history: a paragraph is put back alone, and the record is unbroken.
-  await saved(); await page.keyboard.type('Surely '); await saved(); await page.click('#margin [role=tab]:nth-child(3)'); await page.waitForSelector('.version'); assert.ok((await page.locator('.version').count()) >= 2);
+  await saved(); await page.keyboard.type('Surely '); await saved(); await page.click('#margin [role=tab]:nth-child(3)'); await page.click('.units >> text=Paragraph'); await page.waitForSelector('.version'); assert.ok((await page.locator('.version').count()) >= 2);
   await shot('versions'); await page.locator('.version', { hasNotText: 'Surely' }).first().getByText('Put this back').click(); await saved(); assert.match(body('lists-before-writing'), /^A list is always/); assert.match(await page.innerText('.seal'), /unbroken/);
+  // One sentence alone: back to what it was, and one that was taken out, while the sentence beside it keeps its later change.
+  await page.click('.units >> text=Sentence'); const swap = async (a, b) => { await page.evaluate(([a, b]) => { const r = W.editor.find(null, a), v = W.editor.view; v.focus(); v.dispatch(b ? v.state.tr.insertText(b, r.from, r.to) : v.state.tr.delete(r.from, r.to)); }, [a, b]); await saved(); }, first = () => body('lists-before-writing').split('\n')[0].replace(/ \^\w+$/, '');
+  await swap('It has edges', 'It surely has hard edges'); await swap('always written', 'nearly always written'); await page.evaluate(() => { const r = W.editor.find(null, 'hard edges'), v = W.editor.view; v.dispatch(v.state.tr.setSelection(PM.TextSelection.create(v.state.doc, r.from))); });
+  await page.waitForFunction(() => document.querySelectorAll('.version').length === 2 && /hard edges/.test(document.querySelector('.this-one').textContent)); assert.ok(!/always written/.test(await page.innerText('#margin'))); await shot('sentence');
+  await page.click('.version >> text=Put this back'); await saved(); assert.strictEqual(first(), 'A list is nearly always written. It has edges, and a begining.');
+  await swap(' It has edges, and a begining.', ''); await page.click('.version:has-text("It has edges") >> text=Put this back'); await saved(); assert.strictEqual(first(), 'A list is nearly always written. It has edges, and a begining.'); await swap('nearly always', 'always');
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#text p')).textAlign), 'justify');
 
   // An AI reads along: one page only, and what it says arrives.
   assert.strictEqual(await page.innerText('#ai'), 'AI: off'); assert.ok(!fs.existsSync(at('ai/page.md')));

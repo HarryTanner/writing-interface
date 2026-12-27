@@ -20,6 +20,7 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 - `Ctrl+Alt+F` adds a footnote. Type it at the foot of the page; `Enter` takes you back.
 - `Ctrl+Shift+Enter` adds something to the page's to-do list.
 - `[@` (or `Ctrl+Alt+C`) cites a source: type `goody, 81` to find the work and give the page.
+- Text is justified, with words hyphenated where the browser can.
 - **Export → Print this page** prints it, or saves it as a PDF, with the notes and references at the end.
 
 On a Mac, use `⌘` for `Ctrl` and `⌥` for `Alt`.
@@ -53,7 +54,12 @@ Both files are only read, never changed. The book keeps a copy, so it also works
 
 ## Versions
 
-Every change is recorded, paragraph by paragraph, when you pause. **Margin → Versions** shows the paragraph you are in as it was, and puts it back without touching the rest; paragraphs you took out are there too.
+Every change is recorded when you pause. **Margin → Versions** shows what you are in as it was, and puts it back without touching the rest.
+
+- **Sentence**: the one with the cursor in it, lightly marked in the text. The words that have changed since are marked in each version. It is followed when it moves, also to another paragraph of the page. Sentences you took out of the paragraph are listed below, and go back to where they stood.
+- **Paragraph**: the same for the whole paragraph, and for paragraphs you took out.
+
+The app works out which sentence was which by comparing words, so one that was rewritten entirely may count as new; its paragraph still has it.
 Each entry carries the fingerprint of the one before, as in a blockchain, so a record altered later shows. It is a check against accidents and casual changes, not proof against someone who rewrites the whole file.
 
 ## An AI beside you
@@ -79,7 +85,7 @@ It writes nothing in your text. Leaving the page, or pressing the button again, 
 **Export** makes a Word file of the page or of the whole book, in your browser. It arrives in your downloads; nothing is sent anywhere.
 
 - The whole book has a title page, contents, each page as a chapter in the order of the outline, and the references. Questions stay out, and so does the line *Builds on… Leads to…* that **Write this** put at the head of a page, unless you changed it.
-- Headings, footnotes and links are Word's own. It looks like a typescript: Courier New, double spaced, A4. Change the style *Normal* in Word and the whole book follows.
+- Headings, footnotes and links are Word's own. It looks like a typescript: Courier New, double spaced, justified, A4. Change the style *Normal* in Word and the whole book follows.
 - For page numbers in the contents, right-click them in Word and choose *Update Field*.
 - **Citations stay alive.** With Zotero running, open Zotero's tab in Word and press *Refresh*. *Document Preferences* changes the style, and a click on a citation with *Add/Edit Citation* changes it. It begins as Chicago, author and year, so *p. 81* becomes *81*.
 - A citation that is not in your bibliography is left as you typed it, and named when the file is made.

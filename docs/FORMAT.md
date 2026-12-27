@@ -37,7 +37,7 @@ Few people were.^[See [@goody1977, p. 81].] Compare [Lists](lists-before-writing
 
 ## The history
 
-One JSON object a line: `{ "t": time, "set": { id: text }, "del": [ids], "order": [ids], "prev": hash, "hash": hash }`. `hash` is the SHA-256 of the line as JSON without `hash`; `prev` is that of the line before.
+One JSON object a line: `{ "t": time, "set": { id: text }, "del": [ids], "order": [ids], "prev": hash, "hash": hash }`. `hash` is the SHA-256 of the line as JSON without `hash`; `prev` is that of the line before. Versions of a sentence are worked out from this (`js/sentences.js`), not recorded.
 
 ## The margin
 

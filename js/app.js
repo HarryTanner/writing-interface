@@ -178,9 +178,9 @@
   A.toggleAI = () => W.ai.set(W.ai.on || !A.page ? null : A.page.id);
   const side0 = (c) => document.body.classList.toggle(c);
 
-  let block = null;
+  let block = null, nth = -1;
   E.onChange = () => { if (!A.page) return; A.touch(A.page); clearTimeout(logTimer); logTimer = setTimeout(A.log, 3000); W.ai.changed(); clearTimeout(E.t); E.t = setTimeout(() => { outline(); count(); }, 400); };
-  E.onMove = () => { const b = E.block(), id = b && b.attrs.id; if (id === block) return; block = id; if (logTimer) A.log(); if (W.margin.tab === 'versions') W.margin.draw(); };
+  E.onMove = () => { const b = E.block(), id = b && b.attrs.id; if (id === block) { if (W.margin.tab !== 'versions' || W.margin.unit !== 'sentence') return; const s = E.sentence(), k = s ? s.i : -1; if (k !== nth) { nth = k; W.margin.draw(); } return; } nth = -1; block = id; if (logTimer) A.log(); if (W.margin.tab === 'versions') W.margin.draw(); };
 
   /* Other programs may change the pages too. A page you are in the middle of changing is not touched. */
   async function follow() {

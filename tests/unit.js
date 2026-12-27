@@ -2,7 +2,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const noop = () => {}, ctx = vm.createContext({ console, URL, setTimeout, clearTimeout, navigator: { platform: '', userAgent: '' }, document: { addEventListener: noop, documentElement: { style: {} }, createElement: () => ({ style: {} }) } });
 ctx.window = ctx; ctx.W = { store: {} };
-for (const f of ['vendor/prosemirror.js', 'js/util.js', 'js/markdown.js', 'js/book.js', 'js/sources.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^"use strict";var PM=/, 'var PM='), ctx, { filename: f });
+for (const f of ['vendor/prosemirror.js', 'js/util.js', 'js/markdown.js', 'js/history.js', 'js/sentences.js', 'js/book.js', 'js/sources.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^"use strict";var PM=/, 'var PM='), ctx, { filename: f });
 const { W } = ctx, { md } = W, S = md.schema;
 
 // What is written can be read back.
@@ -45,4 +45,14 @@ X.build(); assert.strictEqual(list([...X.by.keys()].sort()), list(['goody1977dom
 assert.strictEqual(X.label('see @goody1977domestication, p. 81; -@ong1982'), 'see Goody 1977, p. 81; 1982'); assert.strictEqual(X.mark('a', '3-4'), '@a, pp. 3-4'); assert.strictEqual(X.parts('me@example.com'), null);
 assert.strictEqual(X.line(X.by.get('ong1982')), 'Ong, Walter J. 1982. Orality and Literacy. Methuen.'); assert.strictEqual(list(X.around('n-1').map((e) => e.id)), list(['x-1', 'q-1'])); assert.throws(() => X.readBrain('{"app":"other","entities":[]}'));
 assert.ok(md.read('Mail [me@example.com] and [@a](b.md).').firstChild.content.content.every((n) => n.type !== S.nodes.cite));
+// Sentences: where they end, and what became of one.
+const T = W.sentences, of = (t) => list([...T.of(t)]);
+assert.strictEqual(of('One. Two!^[A note. Of two.] “Three?” he asked. See p. 3 and e.g. Goody, by J. Goody et al. Then *four*. No. It is [@goody, p. 3]. And I. So 3.5 it is'), list(['One.', 'Two!^[A note. Of two.]', '“Three?” he asked.', 'See p. 3 and e.g. Goody, by J. Goody et al.', 'Then *four*.', 'No.', 'It is [@goody, p. 3].', 'And I.', 'So 3.5 it is']));
+for (let i = 0; i < 3000; i++) { const b = md.read(Array.from({ length: 6 }, word).join(' ')).firstChild, c = T.cut(b); c.forEach((x, k) => assert.ok(x.from < x.to && x.to <= b.content.size && (!k || x.from >= c[k - 1].to))); }
+const past = (...pages) => { const last = new Map(), l = pages.map((p, i) => { const e = { t: 't' + i, set: {}, del: [] }; for (const k in p) if (last.get(k) !== p[k]) { e.set[k] = p[k]; last.set(k, p[k]); } for (const k of [...last.keys()]) if (!(k in p)) { e.del.push(k); last.delete(k); } return e; }); W.history.of = () => ({ list: l, last }); const p = pages[pages.length - 1], blocks = Object.keys(p).map((id) => ({ id, text: p[id] })); return { of: (id, i) => list(T.versions('x', blocks, id, i).map((v) => v.t + ' ' + v.text)), gone: (id) => list(T.removed('x', blocks, id).map((v) => v.text + '<' + v.after)) }; };
+let h = past({ a: 'Alpha is first. Be' }, { a: 'Alpha is first. Beta comes second.' }, { a: 'New start. Alpha is the first. Beta comes second.' }, { a: 'New start. Alpha is the very first. Beta comes last.' });
+assert.strictEqual(h.of('a', 1), list(['t3 Alpha is the very first.', 't2 Alpha is the first.', 't0 Alpha is first.'])); assert.strictEqual(h.of('a', 2), list(['t3 Beta comes last.', 't1 Beta comes second.'])); assert.strictEqual(h.of('a', 0), list(['t2 New start.']));
+h = past({ a: 'One old thing. Two old things.' }, { a: 'One old thing.', b: 'Two old things.' }, { a: 'One old thing.', b: 'Two new things. More.' }); assert.strictEqual(h.of('b', 0), list(['t2 Two new things.', 't0 Two old things.']), 'followed to another paragraph');
+h = past({ a: 'Cut this one. Stay here.' }, { a: 'Stay here.' }, { a: 'Stay here.', b: 'Cut this one.' }, { a: 'Stay here.', b: 'Cut this one again.' }); assert.strictEqual(h.of('b', 0), list(['t3 Cut this one again.', 't2 Cut this one.']), 'cut, and later pasted');
+h = past({ a: 'One is here. Two is gone. Three stays.' }, { a: 'One is here. Three stays.' }, { a: 'One is here. Three stays on.' }); assert.strictEqual(h.gone('a'), list(['Two is gone.<One is here.'])); assert.strictEqual(list(T.diff('a big old list', 'a big list')), list([['a big ', false], ['old ', true], ['list', false]]));
 console.log('unit test passed');

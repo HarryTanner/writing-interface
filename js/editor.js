@@ -16,6 +16,9 @@
   /* Words a comment is about are underlined, as with a pencil. */
   const pencil = new PluginKey('pencil');
   const pencils = new Plugin({ key: pencil, state: { init: () => DecorationSet.empty, apply: (tr, set) => tr.getMeta(pencil) || set.map(tr.mapping, tr.doc) }, props: { decorations: (s) => pencil.getState(s) } });
+  /* The sentence whose versions are shown is marked too. */
+  const here = new PluginKey('here'), pointer = new Plugin({ key: here, state: { init: () => DecorationSet.empty, apply: (tr, set) => tr.getMeta(here) || set.map(tr.mapping, tr.doc) }, props: { decorations: (s) => here.getState(s) } });
+  E.point = (s) => { if (!E.view) return; const now = here.getState(E.view.state).find(); if (!s && !now.length) return; E.view.dispatch(E.view.state.tr.setMeta(here, s ? DecorationSet.create(E.doc(), [Decoration.inline(s.from, s.to, { class: 'this-one' })]) : DecorationSet.empty).setMeta('addToHistory', false)); };
   E.underline = (list) => {
     if (!E.view) return; const d = E.view.state.doc;
     const marks = list.map((c) => { const r = E.find(c.at, c.about); return r && r.to > r.from ? Decoration.inline(r.from, r.to, { class: 'pencil' + (c.on ? ' on' : ''), 'data-comment': c.id }) : null; }).filter(Boolean);
@@ -68,7 +71,7 @@
   const rule = (re, type, attrs) => PM.textblockTypeInputRule(re, type, attrs), keep = (more) => () => ({ id: E.view.state.selection.$from.parent.attrs.id, ...more });
   const rules = PM.inputRules({ rules: [rule(/^#\s$/, N.heading, keep({ level: 1 })), rule(/^##\s$/, N.heading, keep({ level: 2 })), rule(/^###\s$/, N.heading, keep({ level: 3 })), rule(/^>\s$/, N.quote, keep())] });
 
-  const state = (doc) => EditorState.create({ doc, plugins: [rules, keymap(keys), keymap(PM.baseKeymap), PM.history(), ids, W.type.strike(), pencils] });
+  const state = (doc) => EditorState.create({ doc, plugins: [rules, keymap(keys), keymap(PM.baseKeymap), PM.history(), ids, W.type.strike(), pencils, pointer] });
   E.start = (place) => {
     const desk = W.$('#desk'); let mouse = false; document.addEventListener('pointerup', () => { mouse = false; });
     E.view = new EditorView(place, {
@@ -141,6 +144,20 @@
   E.load = (p) => { E.page = p.id; E.view.updateState(state(md.read(p.body))); notes(); };
   E.doc = () => E.view.state.doc;
   E.block = () => { const $f = E.view.state.selection.$from; return $f.depth ? $f.node(1) : null; };
+  /* The sentence the cursor is in: { id, i, from, to, text }, or null. */
+  E.sentence = () => {
+    const $f = E.view.state.selection.$from; if (!$f.depth) return null; const b = $f.node(1), list = W.sentences.cut(b); if (!list.length) return null;
+    let i = 0; while (i + 1 < list.length && list[i + 1].from <= $f.parentOffset) i++; return { id: b.attrs.id, i, from: $f.start(1) + list[i].from, to: $f.start(1) + list[i].to, text: list[i].text };
+  };
+  /* Put other words in place of that sentence. gone: a sentence that was taken out, to stand after the one it followed, or first. */
+  E.putSentence = (at, text, gone) => {
+    let hit = null; E.doc().forEach((b, pos) => { if (b.attrs.id === at.id) hit = { b, pos: pos + 1 }; }); const list = hit ? W.sentences.cut(hit.b) : [], old = list[at.i]; if (!old || old.text !== at.text) return 'That sentence has changed since. Click it again.';
+    const nodes = md.parseInline(text), size = nodes.reduce((n, x) => n + x.nodeSize, 0); let tr = E.view.state.tr, end;
+    if (!gone) { tr = tr.replaceWith(hit.pos + old.from, hit.pos + old.to, nodes); end = hit.pos + old.from + size; }
+    else if (!gone.after) { tr = tr.insert(hit.pos, [...nodes, S.text(' ')]); end = hit.pos + size; }
+    else { const k = list.findIndex((x) => x.text === gone.after), a = hit.pos + (k < 0 ? old : list[k]).to; tr = tr.insert(a, [S.text(' '), ...nodes]); end = a + 1 + size; }
+    E.view.focus(); E.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end))); return null;
+  };
   E.goTo = (id, words, quiet) => {
     const r = E.find(id, words); if (!r) return false;
     if (!quiet) { E.view.focus(); E.view.dispatch(E.view.state.tr.setSelection(TextSelection.create(E.view.state.doc, r.from))); }

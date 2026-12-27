@@ -2,6 +2,6 @@
    file: the page reads the newest copy of it on GitHub, as text, to see whether there is an update. */
 window.W = window.W || {};
 window.W.version = {
-  number: 3,
-  news: 'Export a page or the whole book to Word, with contents, footnotes, and citations that Zotero can go on with.',
+  number: 4,
+  news: 'Earlier versions of a single sentence, which can be put back alone, and justified text on the page and in Word.',
 };

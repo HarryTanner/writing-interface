@@ -1,4 +1,4 @@
-/* Writing Interface — the margin: comments, the to-do list and earlier versions of a paragraph.
+/* Writing Interface — the margin: comments, the to-do list and earlier versions of a sentence or paragraph.
    One item: { id, kind, text, at (paragraph), about (words), suggest, by, t, state: open | todo | done | gone }. */
 (function (W) {
   const { h } = W, A = (W.margin = { page: null, items: [], tab: 'comments', on: null, q: '', kind: '', near: null }), path = (id) => 'margin/' + id + '.json';
@@ -27,13 +27,21 @@
     h('footer', null, who(c) && h('i', null, who(c)), c.at && h('button', { onclick: () => visit(c) }, 'Show'), h('button', { onclick: () => W.toast('Removed.', 'Undo', set(c, 'gone')) }, 'Remove')));
 
   const when = (t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return (today ? 'today' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); };
-  const version = (id, v, now) => h('article', { class: 'slip version' }, h('header', null, when(v.t)), h('p', null, W.sources.show(W.md.plain(v.text), true)), h('footer', null, now ? h('i', null, 'as it is now') : h('button', { onclick: () => { W.editor.putBack(id, v.text); W.app.keep(); } }, 'Put this back')));
+  /* An earlier version; the words that are not in it now are marked. */
+  const version = (v, live, back) => { const read = (t) => W.sources.show(W.md.plain(t), true); return h('article', { class: 'slip version' }, h('header', null, when(v.t)), h('p', null, live && v.text !== live ? W.sentences.diff(read(v.text), read(live)).map(([t, d]) => (d ? h('mark', null, t) : t)) : read(v.text)), h('footer', null, back ? h('button', { onmousedown: (e) => e.preventDefault(), onclick: () => { const why = back(); if (why) return W.toast(why); W.app.keep(); } }, 'Put this back') : h('i', null, 'as it is now'))); };
+  try { A.unit = localStorage.getItem('writing-interface-versions') === 'paragraph' ? 'paragraph' : 'sentence'; } catch (e) { A.unit = 'sentence'; }
+  const unit = (u) => { A.unit = u; try { localStorage.setItem('writing-interface-versions', u); } catch (e) { /* for this time only, then */ } A.draw(); };
   function versions() {
-    const b = W.editor.block(), id = b && b.attrs.id, book = W.history.of(A.page), text = b ? W.md.block(b) : '';
-    const list = id ? W.history.versions(A.page, id) : [], gone = W.history.removed(A.page);
-    return [h('p', { class: 'hint' }, list.length ? W.count(list.length, 'version') + ' of the paragraph you are in. Putting one back changes nothing else.' : 'This paragraph has no earlier versions yet. Click another paragraph to see its own.'),
-      list.map((v) => version(id, v, v.text === text)), gone.length ? [h('h3', null, 'Paragraphs taken out'), gone.slice(0, 40).map((g) => version(g.id, g))] : null,
-      book && h('p', { class: 'hint seal' + (book.broken ? ' bad' : '') }, book.broken ? 'The history file was altered outside this app, from entry ' + book.broken + ' on.' : W.count(book.list.length, 'change') + ' recorded. The record is unbroken.')];
+    const E = W.editor, book = W.history.of(A.page), choose = h('div', { class: 'units', role: 'group', 'aria-label': 'Versions of' }, ['sentence', 'paragraph'].map((u) => h('button', { 'aria-pressed': String(A.unit === u), onmousedown: (e) => e.preventDefault(), onclick: () => unit(u) }, u === 'sentence' ? 'Sentence' : 'Paragraph')));
+    const seal = book && h('p', { class: 'hint seal' + (book.broken ? ' bad' : '') }, book.broken ? 'The history file was altered outside this app, from entry ' + book.broken + ' on.' : W.count(book.list.length, 'change') + ' recorded. The record is unbroken.');
+    if (A.unit === 'sentence') {
+      const at = E.sentence(), blocks = W.md.blocks(E.doc()).map((b) => ({ id: b.id, text: b.text })), list = at ? W.sentences.versions(A.page, blocks, at.id, at.i) : [], gone = at ? W.sentences.removed(A.page, blocks, at.id) : [];
+      return [choose, h('p', { class: 'hint' }, list.length > 1 ? W.count(list.length, 'version') + ' of the sentence you are in. Putting one back changes nothing else.' : at ? 'This sentence has no earlier versions yet. Click another to see its own.' : 'Click a sentence to see what it was before.'),
+        list.map((v, k) => version(v, at.text, k ? () => E.putSentence(at, v.text) : null)), gone.length ? [h('h3', null, 'Sentences taken out here'), gone.slice(0, 40).map((g) => version(g, null, () => E.putSentence(at, g.text, g)))] : null, seal];
+    }
+    const b = E.block(), id = b && b.attrs.id, text = b ? W.md.block(b) : '', list = id ? W.history.versions(A.page, id) : [], gone = W.history.removed(A.page), back = (k, t) => () => { E.putBack(k, t); };
+    return [choose, h('p', { class: 'hint' }, list.length ? W.count(list.length, 'version') + ' of the paragraph you are in. Putting one back changes nothing else.' : 'This paragraph has no earlier versions yet. Click another paragraph to see its own.'),
+      list.map((v) => version(v, text, v.text === text ? null : back(id, v.text))), gone.length ? [h('h3', null, 'Paragraphs taken out'), gone.slice(0, 40).map((g) => version(g, null, back(g.id, g.text)))] : null, seal];
   }
 
   /* ---- notes and sources ---- */
@@ -73,6 +81,7 @@
     const top = box.scrollTop, left = tasks.filter((c) => c.state === 'todo').length;
     box.replaceChildren(h('nav', { role: 'tablist' }, tab('comments', 'Comments' + (open.length ? ' ' + open.length : '')), tab('todo', 'To do' + (left ? ' ' + left : '')), tab('versions', 'Versions'), tab('notes', 'Notes'), tab('sources', 'Sources')), ...[body].flat(9).filter(Boolean)); box.scrollTop = top;
     if (focus) { const el = document.getElementById(focus.id); if (el) { el.focus(); if (focus.a != null && el.setSelectionRange) el.setSelectionRange(focus.a, focus.b); } }
+    W.editor.point(A.tab === 'versions' && A.unit === 'sentence' ? W.editor.sentence() : null);
     W.editor.underline(open.filter((c) => c.about).map((c) => ({ ...c, on: c.id === A.on })));
   };
 })(window.W);
