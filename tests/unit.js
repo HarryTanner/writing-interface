@@ -1,0 +1,41 @@
+// The Markdown round trip and the order of a book, without a browser: node tests/unit.js
+const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
+const noop = () => {}, ctx = vm.createContext({ console, URL, setTimeout, clearTimeout, navigator: { platform: '', userAgent: '' }, document: { addEventListener: noop, documentElement: { style: {} }, createElement: () => ({ style: {} }) } });
+ctx.window = ctx;
+for (const f of ['vendor/prosemirror.js', 'js/util.js', 'js/markdown.js', 'js/book.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^"use strict";var PM=/, 'var PM='), ctx, { filename: f });
+const { W } = ctx, { md } = W, S = md.schema;
+
+// What is written can be read back.
+const back = (t) => md.write(md.read(t));
+for (const t of ['Plain. ^a', '# Head ^b', '> A quote.\\\n> Two lines. ^c', 'A *list* is **not** a ***line***. ^d', 'See [Lists](lists.md#^ab12). ^e', 'Known.^[See [@goody1977, p. 3].] ^f', '[@goody1977, p. 3] and [sic] and [...] ^g', '- one\\\n- two ^h', '5 \\* 3 ^i']) assert.strictEqual(back(t), t);
+assert.strictEqual(md.read('A[^1].\n\n[^1]: The note.').firstChild.child(1).attrs.text, 'The note.');
+assert.strictEqual(md.read('One line\nwrapped.').textContent, 'One line wrapped.');
+assert.strictEqual(md.read('2 * 3 is *odd').textContent, '2 * 3 is *odd');
+assert.strictEqual(md.read('# Head\nText').childCount, 2);
+assert.ok(md.read('a ^x\n\nb ^x').child(1).attrs.id !== 'x');
+
+// Any page at all survives being written and read, twice over.
+let seed = 11; const r = (n) => (seed = (seed * 48271) % 2147483647) % n, pick = (a) => a[r(a.length)];
+const bits = ['word', ' ', 'two words', '*', '**', '[', ']', '(', ')', '\\', '^', '^[', '[^1]', '](', '#', '# ', '> ', '>', '- ', '1. ', '---', '|', '`', '```', '_x_', '[@goody, p. 3]', 'é', '“q”', '^id', ' ^id', '!', '\u00a0', '&', '<b>', '[^1]: x'];
+const word = () => Array.from({ length: 1 + r(5) }, () => pick(bits)).join('');
+const simple = (d) => JSON.stringify(d.toJSON(), (k, v) => (k === 'id' ? undefined : v));
+for (let n = 0; n < 40000; n++) {
+  const inl = () => Array.from({ length: 1 + r(5) }, () => { const k = r(9); if (k === 0) return S.nodes.break.create(); if (k === 1) return S.nodes.footnote.create({ text: word() }); let m = []; if (r(3) === 0) m = S.marks.em.create().addToSet(m); if (r(3) === 0) m = S.marks.strong.create().addToSet(m); if (r(5) === 0) m = S.marks.link.create({ href: 'other.md' }).addToSet(m); return S.text(word(), m); });
+  const block = () => { const t = pick(['paragraph', 'paragraph', 'quote', 'heading']); return S.nodes[t].create(t === 'heading' ? { id: W.rand(5), level: 1 + r(3) } : { id: W.rand(5) }, t === 'heading' ? inl().filter((x) => x.type !== S.nodes.break) : inl()); };
+  const doc = S.nodes.doc.create(null, Array.from({ length: 1 + r(3) }, block)), one = md.write(doc), d2 = md.read(one), two = md.write(d2);
+  const text = (d) => { const o = []; d.forEach((b) => { const t = b.textBetween(0, b.content.size, '', (l) => (l.type === S.nodes.footnote ? '{' + l.attrs.text + '}' : '\n')).trim().replace(/\s+/g, ' '); if (t) o.push(b.type.name + b.attrs.id + ':' + t); }); return o.join('\n'); };
+  if (md.blocks(doc).length) assert.strictEqual(text(d2), text(doc), 'lost in:\n' + one);
+  assert.strictEqual(two, one, 'not stable:\n' + one);
+}
+
+// Order.
+const P = (id, ...needs) => ({ id, title: id, needs });
+const list = (x) => JSON.stringify(x);
+assert.strictEqual(list(W.book.sorted([P('a', 'c'), P('b'), P('c')], ['a', 'b', 'c'])), list(['b', 'c', 'a']));
+assert.strictEqual(list(W.book.sorted([P('a'), P('b'), P('c')], ['c', 'a'])), list(['c', 'a', 'b']));
+assert.strictEqual(W.book.sorted([P('a', 'b'), P('b', 'a')], ['a', 'b']).length, 2);
+assert.strictEqual(W.book.troubles([P('a', 'b'), P('b')], ['a', 'b']).get('a').length, 1);
+assert.strictEqual(W.book.troubles([P('a', 'b'), P('b')], ['b', 'a']).size, 0);
+assert.ok(/each other/.test(W.book.troubles([P('a', 'b'), P('b', 'a')], ['a', 'b']).get('a')[0]));
+assert.strictEqual(W.slug('How did Lists become “Law”?'), 'how-did-lists-become-law');
+console.log('unit test passed');

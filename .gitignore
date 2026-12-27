@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+# a book kept beside index.html is private: never commit it
+/pages/
+/margin/
+/history/
+/bin/
+/conflicts/
+/ai/
+/book.json
+# keys and logins: never commit them
+.env*
+*.key
+*.pem
+*credentials*
