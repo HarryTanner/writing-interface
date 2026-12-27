@@ -27,6 +27,12 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 
 On a Mac, use `⌘` for `Ctrl` and `⌥` for `Alt`.
 
+## The timer, and later
+
+**Timer** in the bar counts down 15, 25, 45 or 60 minutes, or any length. Press it to pause, add five minutes or stop. A bell rings at the end, unless the sound is off, and it says how many words you wrote.
+
+When something comes to mind that is not the book, press **Later** (or `Ctrl+Alt+N`), type it and press `Enter`: you are back where you were. The list stays out of sight until you ask for it, or the time is up. From there, tick a thing off, remove it, or move it to the page's to-do list. It is kept with the book, in `later.json`, and never shared.
+
 ## Sources and notes
 
 **Margin → Sources** holds your bibliography. To connect Zotero:

@@ -4,6 +4,7 @@
 my-book/
   pages/<id>.md        a page or a question; the file name is its id
   book.json            title, order of the pages, places on the map, typeface and size
+  later.json           distractions put aside while writing: [{ id, text, t, done }]
   margin/<id>.json     comments and to-do items of a page
   history/<id>.jsonl   every change to it
   bibliography/        references; every .json (CSL) and .bib file in it is read

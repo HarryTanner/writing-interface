@@ -3,5 +3,5 @@
 window.W = window.W || {};
 window.W.version = {
   number: 5,
-  news: 'Typefaces and sizes, for the book or for some words. Equations. A reading copy to send to anyone, whose comments come back into your margin.',
+  news: 'A writing timer, and a place to put distractions for later. Typefaces and sizes, for the book or for some words. Equations. A reading copy to send to anyone, whose comments come back into your margin.',
 };

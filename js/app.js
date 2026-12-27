@@ -87,6 +87,8 @@
     W.toast('“' + W.clip(title, 40) + '” is in your downloads.' + (no.length ? ' Not in your bibliography, so left as you typed it: ' + W.clip(no.join(', '), 90) + '.' : ''));
   };
 
+  A.total = () => { fresh(); return all().filter((p) => p.type === 'page').reduce((n, p) => n + md.words(p.body), 0); };
+
   /* ---- sharing ---- */
   A.reading = async () => {
     fresh(); const pages = listed().map((id) => A.pages.get(id)); if (!pages.length) return W.toast('There is no page in this book yet.'); const o = await W.share.ask(pages, A.view === 'page' && A.page ? A.page.id : null, book.title || S.name); if (!o) return;
@@ -219,7 +221,7 @@
     let last = null; try { last = localStorage.getItem('writing-interface-page'); } catch (e) { /* none */ }
     const open = A.pages.has(last) && A.pages.get(last).type === 'page' ? last : listed()[0];
     if (open) await A.open(open); else { show('map'); if (!A.pages.size) A.newPage(); } if (kind === 'browser' && navigator.storage.persist) navigator.storage.persist();
-    A.ready = true; setTimeout(follow, 2500);
+    await W.timer.open(); A.ready = true; setTimeout(follow, 2500);
   }
 
   E.start($('#text')); W.update.start();
