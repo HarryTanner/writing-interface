@@ -85,9 +85,11 @@
     if (s.publisher) tail.push((s['publisher-place'] ? s['publisher-place'] + ': ' : '') + s.publisher);
     return { authors, year: bib.year(s), title: s.title || 'Untitled', tail: tail.join('. ') };
   };
+  /* The address of the work in a Zotero library, when the export has it: as its id, or put there by Better BibTeX (see README). */
+  X.uri = (s) => { for (const u of [s.id, s.uri, s._uri, s.custom && s.custom.uri]) if (/^https?:\/\/zotero\.org\/(users|groups)\/[\w\/]+\/items\/[A-Z0-9]{8}$/.test(u || '')) return u; return null; };
   /* A link that shows the work in Zotero, when the export says which it is. */
   bib.zoteroLink = (s) => {
-    const m = /zotero\.org\/(users|groups)\/(\d+)\/items\/([A-Z0-9]{8})/.exec(String(s.id || '') + ' ' + String(s._uri || ''));
+    const m = /zotero\.org\/(users|groups)\/([\w\/]+)\/items\/([A-Z0-9]{8})/.exec(X.uri(s) || '');
     return m ? (m[1] === 'groups' ? 'zotero://select/groups/' + m[2] + '/items/' + m[3] : 'zotero://select/library/items/' + m[3]) : s._zotero && s['citation-key'] && s.id === s['citation-key'] ? 'zotero://select/items/@' + encodeURIComponent(s.id) : null;   // the last kind is Better BibTeX's
   };
 

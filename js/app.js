@@ -78,6 +78,14 @@
   };
   A.bringQuestion = (title, body) => { const q = A.create({ title: title.replace(/\s+/g, ' ').trim(), type: 'question', body: md.write(md.read(body || '')) }); W.toast('On the map.', 'See it', () => A.open(q.id)); };
 
+  /* ---- Word ---- */
+  A.word = async (only) => {
+    fresh(); const pages = only ? [only] : listed().map((id) => A.pages.get(id)), title = only ? only.title : book.title || S.name; if (!pages.length) return W.toast('There is no page in this book yet.');
+    let made; try { made = await W.word.make({ title, pages, whole: !only }); } catch (e) { console.warn(e); return W.toast('The Word file could not be made: ' + e.message); }
+    W.word.save(made.blob, title); const no = made.unknown;
+    W.toast('“' + W.clip(title, 40) + '” is in your downloads.' + (no.length ? ' Not in your bibliography, so left as you typed it: ' + W.clip(no.join(', '), 90) + '.' : ''));
+  };
+
   /* ---- the outline ---- */
   const heads = () => { const out = []; if (A.page) E.doc().forEach((b) => { if (b.type.name === 'heading' && b.textContent) out.push({ id: b.attrs.id, level: b.attrs.level, text: b.textContent }); }); return out; };
   function outline() {
@@ -202,7 +210,7 @@
 
   E.start($('#text')); W.update.start();
   $('#go-page').onclick = () => A.page && show('page'); $('#go-map').onclick = () => { if (logTimer) A.log(); show('map'); };
-  $('#ai').onclick = A.toggleAI; $('#sound').onclick = () => { W.type.setSound(!W.type.sound); chrome(); if (W.type.sound) W.type.play('key'); }; $('#show-book').onclick = () => side0('no-book'); $('#show-margin').onclick = () => side0('no-margin'); $('#print').onclick = () => print();
+  $('#ai').onclick = A.toggleAI; $('#sound').onclick = () => { W.type.setSound(!W.type.sound); chrome(); if (W.type.sound) W.type.play('key'); }; $('#show-book').onclick = () => side0('no-book'); $('#show-margin').onclick = () => side0('no-margin'); $('#export').onclick = (e) => { const r = e.target.getBoundingClientRect(), page = A.view === 'page' && A.page; W.menu(r.left, r.bottom + 6, '', [['The whole book, for Word', () => A.word()], page && ['This page, for Word', () => A.word(page)], page && ['Print this page, or save as PDF', () => print()]]); };
   $('#book-name').onclick = async () => { const t = await W.ask('What is the book called?', { value: book.title || S.name }); if (t) { book.title = t; saveBook(); chrome(); } };
   for (const b of document.querySelectorAll('[data-do]')) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => E.commands[b.dataset.do](); if (b.dataset.key) b.title += ' (' + E.keyName(b.dataset.key) + ')'; }
   const title = $('#title'); title.oninput = () => { if (!A.page) return; A.page.title = title.value.trim() || 'Untitled'; A.touch(A.page); outline(); chrome(); W.ai.changed(); };

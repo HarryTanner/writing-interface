@@ -20,7 +20,7 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 - `Ctrl+Alt+F` adds a footnote. Type it at the foot of the page; `Enter` takes you back.
 - `Ctrl+Shift+Enter` adds something to the page's to-do list.
 - `[@` (or `Ctrl+Alt+C`) cites a source: type `goody, 81` to find the work and give the page.
-- **Print** prints the page, or saves it as a PDF, with the notes and references at the end.
+- **Export → Print this page** prints it, or saves it as a PDF, with the notes and references at the end.
 
 On a Mac, use `⌘` for `Ctrl` and `⌥` for `Alt`.
 
@@ -34,7 +34,7 @@ On a Mac, use `⌘` for `Ctrl` and `⌥` for `Alt`.
 
 From then on a change in Zotero appears here by itself. Without the plug-in, export as CSL JSON or BibTeX and choose the file again when something changes.
 A citation reads as *(Goody 1977, p. 81)*; click it to change the page or add another work. In a footnote you see the key as you type, and how it will read below. One that is not in your bibliography is red.
-The works cited are listed under each page, and **Sources** copies the references of the page or of the whole book. There is one style, author and year; others, and live Zotero citations in Word, belong to the export (see *Not yet*).
+The works cited are listed under each page, and **Sources** copies the references of the page or of the whole book. There is one style, author and year; others are for Zotero to apply in Word (see *Word*).
 
 **Margin → Notes** shows your [Second Brain](https://github.com/HarryTanner/second-brain): press **Connect Second Brain…** and choose `backup.json` in its folder. Its bibliography comes with it.
 What cites the same works as your page stands first. **Insert** puts a note in your page, **Cite** its source, **Connected** shows what it is joined to, and **To map** puts a question on the map of the book.
@@ -74,6 +74,24 @@ It writes nothing in your text. Leaving the page, or pressing the button again, 
 - What it reads goes to Anthropic or OpenAI. Whether they may train on it is a privacy setting in your account there.
 - It may search the web to check a work it suggests.
 
+## Word
+
+**Export** makes a Word file of the page or of the whole book, in your browser. It arrives in your downloads; nothing is sent anywhere.
+
+- The whole book has a title page, contents, each page as a chapter in the order of the outline, and the references. Questions stay out, and so does the line *Builds on… Leads to…* that **Write this** put at the head of a page, unless you changed it.
+- Headings, footnotes and links are Word's own. It looks like a typescript: Courier New, double spaced, A4. Change the style *Normal* in Word and the whole book follows.
+- For page numbers in the contents, right-click them in Word and choose *Update Field*.
+- **Citations stay alive.** With Zotero running, open Zotero's tab in Word and press *Refresh*. *Document Preferences* changes the style, and a click on a citation with *Add/Edit Citation* changes it. It begins as Chicago, author and year, so *p. 81* becomes *81*.
+- A citation that is not in your bibliography is left as you typed it, and named when the file is made.
+
+The file carries the details of each work, so that is all Zotero needs to restyle it. To also tie the citations to your library, so that corrections in Zotero reach the Word file and a work you cite there is known as the same one, do this once: in Zotero, *Settings → Better BibTeX → Export → postscript*, paste
+
+```js
+if (Translator.BetterCSL) { csl.custom = { uri: zotero.uri } }
+```
+
+and export your library again as above. A book cannot be read back from Word: finish here first, then go on there.
+
 ## Updates
 
 When you open the page it looks on GitHub for a newer version, and again every hour. On the first screen it says so; while you write, only a red **Update** appears in the bar. *Look for an update*, under the outline, looks at once.
@@ -84,12 +102,12 @@ Your book is not touched. If a file cannot be written, the old version is put ba
 
 ## Not yet
 
-Word, with live Zotero citations, and the whole book as one file; going back sentence by sentence; sharing; cloud.
+Going back sentence by sentence; sharing; cloud.
 All reading and writing goes through `js/store.js`, so a cloud back end replaces that one file.
 
 ## Development
 
-No dependencies, except Playwright for three of the tests. None uses the network.
+No dependencies, except Playwright for four of the tests. None uses the network.
 
 ```bash
 node tests/unit.js
@@ -105,6 +123,10 @@ node tests/browser.js
 
 ```bash
 node tests/update.js
+```
+
+```bash
+node tests/word.js
 ```
 
 `vendor/prosemirror.js` is [ProseMirror](https://prosemirror.net) (MIT) in one file. To rebuild it, run `npm install && npm run build` in `tools/vendor`.
