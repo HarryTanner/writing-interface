@@ -14,9 +14,9 @@
   };
   /* A version is kept when you pause, move to another paragraph, or leave. */
   A.log = () => { clearTimeout(logTimer); logTimer = null; const p = A.page; if (!p) return; const blocks = md.blocks(E.doc()).map((b) => ({ id: b.id, text: b.text })); return S.turn(async () => { if ((await W.history.record(p.id, blocks)) && A.page === p && W.margin.tab === 'versions') W.margin.draw(); }); };
-  A.keep = async () => { A.log(); await A.save(); };
+  A.keep = async () => { A.log(); W.thoughts.keep(); await A.save(); };
   const writeBook = () => { clearTimeout(bookTimer); bookTimer = null; S.turn(() => S.write('book.json', JSON.stringify({ app: 'writing-interface', format: 1, id: book.id, title: book.title, order: book.order, places: book.places, view: book.view, font: W.face.font, size: W.face.size }, null, 1))); };
-  A.typed = () => { saveBook(); E.refit(); };
+  A.typed = () => { saveBook(); E.refit(); W.thoughts.changed(); };
   const saveBook = () => { clearTimeout(bookTimer); bookTimer = setTimeout(writeBook, 400); };
 
   /* Everything written down, before the page is loaded again. False when something could not be. */
@@ -32,8 +32,8 @@
     if (p.type === 'question') { sel = id; show('map'); map.sel = id; draw(); const n = map.by.get(id); map.cam.x = n.x; map.cam.y = n.y; return; }
     if (A.page !== p) {
       if (A.page) { if (W.ai.on) await W.ai.set(null); await A.keep(); }
-      await S.turn(() => W.history.open(id)); const items = (await S.turn(() => W.margin.read(id))) || [];
-      A.page = p; E.load(p); $('#title').value = p.title; W.margin.open(id, items); try { localStorage.setItem('writing-interface-page', id); } catch (e) { /* no matter */ }
+      await S.turn(() => W.history.open(id)); const items = (await S.turn(() => W.margin.read(id))) || [], think = (await S.turn(() => W.thoughts.read(id))) || [];
+      A.page = p; E.load(p); $('#title').value = p.title; W.margin.open(id, items); W.thoughts.load(id, think); try { localStorage.setItem('writing-interface-page', id); } catch (e) { /* no matter */ }
       A.log(); if (dirty.has(id)) A.save();                                  // what it was before the first change
     }
     show('page'); $('#desk').scrollTop = 0; chrome(); outline(); count(); E.onMove(); if (block) E.goTo(block);
@@ -184,7 +184,7 @@
   const count = () => { let n = 0; if (A.page) E.doc().forEach((b) => { n += (b.textBetween(0, b.content.size, ' ', (l) => (l.type.name === 'break' ? ' ' : '')).match(/[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu) || []).length; }); $('#words').textContent = A.view === 'page' && A.page ? W.count(n, 'word') : ''; };
   function show(view) {
     const first = !map && view === 'map'; A.view = view; document.body.dataset.view = view; fresh();
-    if (first) startMap(); if (view === 'map') { map.size(); draw(); if (first) { if (book.view) { map.cam = { ...book.view }; map.draw(); } else map.fit(); } } else W.margin.draw(); chrome(); outline(); count();
+    if (first) startMap(); if (view === 'map') { map.size(); draw(); if (first) { if (book.view) { map.cam = { ...book.view }; map.draw(); } else map.fit(); } } else { W.margin.draw(); W.thoughts.draw(); } chrome(); outline(); count();
   }
   const chrome = (A.chrome = () => {
     for (const v of ['page', 'map']) $('#go-' + v).setAttribute('aria-pressed', String(A.view === v)); $('#go-page').disabled = !A.page;
@@ -195,7 +195,7 @@
   const side0 = (c) => document.body.classList.toggle(c);
 
   let block = null, nth = -1;
-  E.onChange = () => { if (!A.page) return; A.touch(A.page); clearTimeout(logTimer); logTimer = setTimeout(A.log, 3000); W.ai.changed(); clearTimeout(E.t); E.t = setTimeout(() => { outline(); count(); }, 400); };
+  E.onChange = () => { if (!A.page) return; A.touch(A.page); clearTimeout(logTimer); logTimer = setTimeout(A.log, 3000); W.ai.changed(); W.thoughts.changed(); clearTimeout(E.t); E.t = setTimeout(() => { outline(); count(); }, 400); };
   E.onMove = () => { const b = E.block(), id = b && b.attrs.id; if (id === block) { if (W.margin.tab !== 'versions' || W.margin.unit !== 'sentence') return; const s = E.sentence(), k = s ? s.i : -1; if (k !== nth) { nth = k; W.margin.draw(); } return; } nth = -1; block = id; if (logTimer) A.log(); if (W.margin.tab === 'versions') W.margin.draw(); };
 
   /* Other programs may change the pages too. A page you are in the middle of changing is not touched. */
@@ -235,7 +235,7 @@
   title.onkeydown = (e) => { W.type.heard(e); if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); E.view.focus(); E.view.dispatch(E.view.state.tr.setSelection(PM.TextSelection.atStart(E.doc()))); } };
   $('#desk').addEventListener('pointerdown', (e) => { if (e.target.id === 'desk' || e.target.id === 'paper') { e.preventDefault(); E.view.focus(); const tr = E.view.state.tr; E.view.dispatch(tr.setSelection(PM.TextSelection.atEnd(tr.doc))); } });
   document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && A.view === 'page' && A.page && e.key === 'Enter' && e.shiftKey && (e.ctrlKey || e.metaKey)) { e.preventDefault(); W.margin.newTodo(); } });
-  addEventListener('beforeunload', (e) => { if (dirty.size) { A.keep(); e.preventDefault(); } }); document.addEventListener('visibilitychange', () => { if (document.hidden && A.page) { if (logTimer) A.log(); if (dirty.size) A.save(); } });
+  addEventListener('beforeunload', (e) => { if (dirty.size || W.thoughts.dirty) { A.keep(); e.preventDefault(); } }); document.addEventListener('visibilitychange', () => { if (document.hidden && A.page) { W.thoughts.keep(); if (logTimer) A.log(); if (dirty.size) A.save(); } });
   if (innerWidth < 1000) document.body.classList.add('no-book', 'no-margin');
 
   (async () => {

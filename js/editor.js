@@ -1,6 +1,6 @@
 /* Writing Interface — the page you write on. */
 (function (W) {
-  const { md } = W, S = md.schema, N = S.nodes, M = S.marks, E = (W.editor = { view: null, page: null, onChange: () => {}, onMove: () => {}, onLink: () => {} });
+  const { md } = W, S = md.schema, N = S.nodes, M = S.marks, E = (W.editor = { view: null, page: null, onChange: () => {}, onMove: () => {}, onLink: () => {}, onLoad: () => {} });
   const { EditorState, EditorView, Plugin, PluginKey, TextSelection, Decoration, DecorationSet, keymap } = PM, MAC = /Mac|iP(hone|ad)/.test(navigator.platform);
   E.keyName = (k) => (MAC ? k.replace('Mod-', '⌘').replace('Alt-', '⌥').replace('Shift-', '⇧') : k.replace('Mod', 'Ctrl')).replace(/-/g, MAC ? '' : '+').toUpperCase().replace('CTRL', 'Ctrl').replace('ALT', 'Alt').replace('SHIFT', 'Shift').replace('ENTER', 'Enter');
 
@@ -25,14 +25,27 @@
     E.view.dispatch(E.view.state.tr.setMeta(pencil, DecorationSet.create(d, marks)).setMeta('addToHistory', false));
   };
 
+  /* The passages with a thought beside them. They move, grow and shrink with the text. */
+  const mind = new PluginKey('mind'), minds = new Plugin({ key: mind, state: { init: () => DecorationSet.empty, apply: (tr, set) => tr.getMeta(mind) || set.map(tr.mapping, tr.doc) }, props: { decorations: (s) => mind.getState(s) } });
+  E.reach = (x) => { const r = E.find(x.at, x.about, x.n); if (!r) return null; if (!x.about) r.to = r.from + E.doc().nodeAt(r.pos).content.size; if (x.end) { const z = E.find(x.end, x.endAbout); if (z && z.to > r.from) r.to = x.endAbout ? z.to : z.from + E.doc().nodeAt(z.pos).content.size; } return r.to > r.from ? r : null; };
+  E.think = (list, on) => { if (!E.view || (!list.length && !mind.getState(E.view.state).find().length)) return; const live = E.thinking(), marks = list.map((x) => { const r = live.get(x.id) || E.reach(x); return r && Decoration.inline(r.from, r.to, { class: 'mind' + (x.id === on ? ' on' : ''), 'data-thought': x.id }, { id: x.id, inclusiveStart: false, inclusiveEnd: false }); }).filter(Boolean); E.view.dispatch(E.view.state.tr.setMeta(mind, DecorationSet.create(E.doc(), marks)).setMeta('addToHistory', false)); };
+  E.thinking = () => { const m = new Map(); for (const d of mind.getState(E.view.state).find()) { const w = m.get(d.spec.id); m.set(d.spec.id, w ? { from: Math.min(w.from, d.from), to: Math.max(w.to, d.to) } : { from: d.from, to: d.to }); } return m; };
+  /* How to find a passage again: the selected words, or else the paragraph you are in. */
+  E.anchor = (from, to) => {
+    const s = E.view.state.selection; if (from == null) { from = s.from; to = s.to; } const parts = [];
+    E.doc().forEach((b, pos) => { const a = Math.max(from, pos + 1), z = Math.min(to, pos + 1 + b.content.size); if (b.content.size && (from === to ? from >= pos && from <= pos + b.nodeSize && !parts.length : a < z)) parts.push(from === to ? { b, pos, a: pos + 1, z: pos + 1 + b.content.size } : { b, pos, a, z }); }); if (!parts.length) return null;
+    const words = ({ b, pos, a, z }) => { if (a === pos + 1 && z === pos + 1 + b.content.size) return ''; let t = ''; b.nodesBetween(a - pos - 1, z - pos - 1, (n, p) => { if (n.isText) t += n.text.slice(Math.max(0, a - pos - 1 - p), z - pos - 1 - p); else if (n.type === N.break) t += ' '; }); return t.trim().replace(/[\\*$[\]^{]/g, '\\$&'); };
+    const [first] = parts, end = parts.length > 1 ? parts[parts.length - 1] : null, about = words(first), out = { at: first.b.attrs.id, about }; let n = 0; while (about && n < 50) { const r = E.find(out.at, about, n); if (!r || r.pos !== first.pos || r.from + 1 >= first.a) break; n++; } if (n) out.n = n; return end ? { ...out, end: end.b.attrs.id, endAbout: words(end) } : out;
+  };
+
   /* Where some words stand: first in the block they were said to be in, else anywhere. */
-  E.find = (id, words) => {
+  E.find = (id, words, nth = 0) => {
     const doc = E.view.state.doc; let home = null, hit = null;
     const plain = words ? md.parseInline(words).filter((n) => n.isText).map((n) => n.text).join('') : '';
     const look = (b, pos) => {
       let text = ''; const at = [];
       b.descendants((n, p) => { if (n.isText) for (let i = 0; i < n.text.length; i++) { text += n.text[i]; at.push(pos + 1 + p + i); } else if (n.type === N.break) { text += ' '; at.push(pos + 1 + p); } });
-      const i = plain ? text.indexOf(plain) : -1; return i < 0 ? null : { from: at[i], to: at[i + plain.length - 1] + 1, pos };
+      let i = plain ? text.indexOf(plain) : -1; for (let k = 0; k < nth && i >= 0; k++) { const j = text.indexOf(plain, i + 1); if (j < 0) break; i = j; } return i < 0 ? null : { from: at[i], to: at[i + plain.length - 1] + 1, pos };
     };
     doc.forEach((b, pos) => { if (b.attrs.id === id) { home = { from: pos + 1, to: pos + 1, pos }; hit = look(b, pos); } });
     if (!hit && plain) doc.forEach((b, pos) => { hit = hit || look(b, pos); });
@@ -79,12 +92,12 @@
   };
   const C = E.commands, keys = {
     'Mod-z': PM.undo, 'Mod-Shift-z': PM.redo, 'Mod-y': PM.redo, 'Mod-i': PM.toggleMark(M.em), 'Mod-b': PM.toggleMark(M.strong), 'Mod-Alt-1': heading(1), 'Mod-Alt-2': heading(2), 'Mod-Alt-3': heading(3), 'Mod-Alt-0': PM.setBlockType(N.paragraph),
-    'Mod-Alt-q': quote, 'Mod-Alt-f': () => { C.footnote(); return true; }, 'Mod-Alt-m': () => { C.math(); return true; }, 'Mod-Alt-c': () => { C.cite(); return true; }, 'Mod-k': () => { C.link(); return true; }, 'Mod-Shift-Enter': () => { W.margin.newTodo(); return true; }, 'Shift-Enter': hardBreak, Enter: enter, Backspace: plainAtStart,
+    'Mod-Alt-q': quote, 'Mod-Alt-f': () => { C.footnote(); return true; }, 'Mod-Alt-t': () => { W.thoughts.add(); return true; }, 'Mod-Alt-m': () => { C.math(); return true; }, 'Mod-Alt-c': () => { C.cite(); return true; }, 'Mod-k': () => { C.link(); return true; }, 'Mod-Shift-Enter': () => { W.margin.newTodo(); return true; }, 'Shift-Enter': hardBreak, Enter: enter, Backspace: plainAtStart,
   };
   const rule = (re, type, attrs) => PM.textblockTypeInputRule(re, type, attrs), keep = (more) => () => ({ id: E.view.state.selection.$from.parent.attrs.id, ...more });
   const rules = PM.inputRules({ rules: [rule(/^#\s$/, N.heading, keep({ level: 1 })), rule(/^##\s$/, N.heading, keep({ level: 2 })), rule(/^###\s$/, N.heading, keep({ level: 3 })), rule(/^>\s$/, N.quote, keep())] });
 
-  const state = (doc) => EditorState.create({ doc, plugins: [rules, keymap(keys), keymap(PM.baseKeymap), PM.history(), ids, W.type.strike(), pencils, pointer] });
+  const state = (doc) => EditorState.create({ doc, plugins: [rules, keymap(keys), keymap(PM.baseKeymap), PM.history(), ids, W.type.strike(), minds, pencils, pointer] });
   E.start = (place) => {
     const desk = W.$('#desk'); let mouse = false; document.addEventListener('pointerup', () => { mouse = false; });
     E.view = new EditorView(place, {
@@ -111,7 +124,7 @@
       handleDOMEvents: {
         keydown: (v, e) => { if (!e.repeat || e.key.length === 1) W.type.heard(e); document.body.classList.add('typing'); return false; },
         pointerdown: () => { mouse = true; return false; },
-        click: (v, e) => { const a = e.target.closest && e.target.closest('a'), p = e.target.closest && e.target.closest('.pencil'); if (a) { e.preventDefault(); link(a, e); return true; } if (p) W.margin.show(p.dataset.comment); return false; },
+        click: (v, e) => { const a = e.target.closest && e.target.closest('a'), p = e.target.closest && e.target.closest('.pencil'); if (a) { e.preventDefault(); link(a, e); return true; } if (p) W.margin.show(p.dataset.comment); const t = e.target.closest && e.target.closest('.mind'); if (t && W.thoughts.open) W.thoughts.point(t.dataset.thought); return false; },
       },
       handleClickOn: (v, pos, node, at, e) => {
         if (node.type === N.math) { W.math.ask(node.attrs).then((o) => { const n = v.state.doc.nodeAt(at); if (o && n && n.type === N.math) v.dispatch(o === 'remove' ? v.state.tr.delete(at, at + 1) : v.state.tr.setNodeMarkup(at, null, o, n.marks)); v.focus(); }); return true; }
@@ -162,7 +175,7 @@
   }
 
   E.refit = () => W.$('#footnotes').querySelectorAll('textarea').forEach(fit);
-  E.load = (p) => { E.page = p.id; E.view.updateState(state(md.read(p.body))); notes(); };
+  E.load = (p) => { E.page = p.id; E.view.updateState(state(md.read(p.body))); notes(); E.onLoad(); };
   E.doc = () => E.view.state.doc;
   E.block = () => { const $f = E.view.state.selection.$from; return $f.depth ? $f.node(1) : null; };
   /* The sentence the cursor is in: { id, i, from, to, text }, or null. */

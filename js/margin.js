@@ -2,7 +2,7 @@
    One item: { id, kind, text, at (paragraph), about (words), suggest, by, t, state: open | todo | done | gone }. */
 (function (W) {
   const { h } = W, A = (W.margin = { page: null, items: [], tab: 'comments', on: null, q: '', kind: '', near: null }), path = (id) => 'margin/' + id + '.json';
-  const KIND = (A.KIND = { question: 'Question', grammar: 'Correction', reading: 'Further reading', missing: 'Not considered', check: 'To check', todo: 'To do' });
+  const KIND = (A.KIND = { question: 'Question', grammar: 'Correction', reading: 'Further reading', missing: 'Not considered', check: 'To check', todo: 'To do', thinking: 'On your thinking' });
   A.read = async (id) => { const t = await W.store.text(path(id)); try { const j = JSON.parse(t || '[]'); return Array.isArray(j) ? j : []; } catch (e) { await W.store.write('conflicts/margin-' + id + '.json', t); return []; } };
   const save = () => { const id = A.page, text = JSON.stringify(A.items, null, 1); return W.store.turn(() => W.store.write(path(id), text)); };
   A.open = (id, items) => { A.page = id; A.items = items; A.on = null; A.draw(); };
@@ -20,9 +20,10 @@
   const who = (c) => (c.by && c.by !== 'me' ? c.by.replace(/^(ai|reader):/, '').replace(/^./, (x) => x.toUpperCase()) : null);
   const card = (c) => h('article', { class: 'slip ' + c.kind + (A.on === c.id ? ' on' : ''), 'data-item': c.id },
     h('header', null, KIND[c.kind] || 'Comment', who(c) && h('i', null, ' — ' + who(c))),
+    c.thought && h('button', { class: 'about', title: 'Show the thought', onclick: () => W.thoughts.show(c.thought) }, W.clip((W.thoughts.items.find((x) => x.id === c.thought) || { text: 'a thought since removed' }).text, 90)),
     c.about && h('button', { class: 'about', title: 'Show it in the text', onclick: () => visit(c) }, '“' + W.clip(c.about, 90) + '”'),
     c.suggest != null && h('p', { class: 'suggest' }, '→ ' + (c.suggest || '(leave it out)')), c.text && h('p', null, c.text),
-    h('footer', null, c.suggest != null && c.about && h('button', { class: 'main', onclick: () => accept(c) }, 'Accept'), !c.about && c.at && h('button', { onclick: () => visit(c) }, 'Show'), h('button', { onclick: () => { set(c, 'todo'); W.toast('On the to-do list.'); } }, 'To do'), h('button', { onclick: () => W.toast('Dismissed.', 'Undo', set(c, 'gone')) }, 'Dismiss')));
+    h('footer', null, c.suggest != null && c.about && h('button', { class: 'main', onclick: () => accept(c) }, 'Accept'), !c.about && !c.thought && c.at && h('button', { onclick: () => visit(c) }, 'Show'), h('button', { onclick: () => { set(c, 'todo'); W.toast('On the to-do list.'); } }, 'To do'), h('button', { onclick: () => W.toast('Dismissed.', 'Undo', set(c, 'gone')) }, 'Dismiss')));
   const task = (c) => h('li', { class: c.state + (A.on === c.id ? ' on' : ''), 'data-item': c.id }, h('label', null, h('input', { type: 'checkbox', checked: c.state === 'done', onchange: (e) => set(c, e.target.checked ? 'done' : 'todo') }), h('span', null, c.kind !== 'todo' && h('b', null, (KIND[c.kind] || 'Comment') + ': '), c.text || (c.about && c.about + (c.suggest ? ' → ' + c.suggest : '')))),
     h('footer', null, who(c) && h('i', null, who(c)), c.at && h('button', { onclick: () => visit(c) }, 'Show'), h('button', { onclick: () => W.toast('Removed.', 'Undo', set(c, 'gone')) }, 'Remove')));
 

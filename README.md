@@ -27,6 +27,27 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 
 On a Mac, use `⌘` for `Ctrl` and `⌥` for `Alt`.
 
+## My thought process
+
+Select a passage, one word or several paragraphs, and press **Thoughts** (`⌘⌥T` on a Mac, `Ctrl+Alt+T` elsewhere). A margin opens on the left, level with the passage, for what you were thinking. With nothing selected, the shortcut takes the whole paragraph, and the button shows or hides the margin.
+
+Write in words, with signs for the moves you make. Press a sign, or type it; `Backspace` straight after gives back what you typed.
+
+| Sign | Says | Type | Sign | Says | Type |
+|---|---|---|---|---|---|
+| ∴ | therefore | `:.` | ≠ | differs from | `!=` |
+| ∵ | because | `:'` | ≈ | is like | `~~` |
+| → | leads to | `->` | ∀ | every | `AA` and a space |
+| ⇒ | implies | `=>` | ∃ | some, for example | `EE` and a space |
+| ⇔ | exactly when | `<=>` | ◇ | may be | `<>` |
+| ∧ | and | `&&` | □ | must be | `[]` |
+| ∨ | or | `\|\|` | ⊥ | contradiction | `_\|_` |
+| ¬ | not | `!!` | ? | open question | `?` |
+
+- A thought stays with its passage when you change it or move it. If the passage goes, the thought waits at the foot and can be attached elsewhere.
+- **Patterns** counts your moves over the page or the whole book: which you make most, what tends to follow what, what is growing or fading of late, and which you never make. Press one to see where.
+- It is never in the text: not in print, Word or a reading copy. With the AI on, it reads the thoughts on that page and can comment on the reasoning, in the margin on the right.
+
 ## The timer, and later
 
 **Timer** in the bar counts down 15, 25, 45 or 60 minutes, or any length. Press it to pause, add five minutes or stop. A bell rings at the end, unless the sound is off, and it says how many words you wrote.
@@ -74,7 +95,7 @@ Each entry carries the fingerprint of the one before, as in a blockchain, so a r
 
 **Without a login.** **Share → A reading copy to send** makes one file of the pages you tick. Send it by e-mail or however you like; it opens in any browser, also on a telephone.
 
-- It holds those pages and the references cited in them. Not your comments, to-dos, notes, questions, earlier versions, or the titles of other pages.
+- It holds those pages and the references cited in them. Not your comments, thoughts, to-dos, notes, questions, earlier versions, or the titles of other pages.
 - The reader selects words, or taps a paragraph, and comments. **Send…** gives them a message to send you. The page itself sends nothing.
 - **Share → Bring in a reader's comments**: paste that message, or choose the file. They appear in the margin of their pages, with the reader's name. The same message twice does no harm. They are not shown to an AI.
 - Whoever has the file can read it and pass it on. It cannot be taken back, and does not change when you go on writing.
@@ -95,7 +116,7 @@ An equation needs a mathematical typeface for tall brackets. Windows (Cambria Ma
 3. Say **Read along**.
 
 Whenever you pause for a few seconds it reads what changed and pins questions, corrections, further reading and things to check in your margin. Accept, dismiss, or put them on the to-do list.
-It also sees the references of the works cited on that page, so that it does not suggest them again; not your notes, nor the rest of your bibliography.
+It also sees your thoughts on that page (see *My thought process*), and the references of the works cited there, so that it does not suggest them again; not your notes, nor the rest of your bibliography.
 It writes nothing in your text. Leaving the page, or pressing the button again, turns it off and wipes the copy.
 
 - The app shares one page by copying it to `ai/page.md`. Claude Code asks you before it reads outside the folder it was opened in; Codex may be able to read more, and is only told not to.
@@ -137,7 +158,7 @@ All reading and writing goes through `js/store.js`, so a cloud back end replaces
 
 ## Development
 
-No dependencies, except Playwright for five of the tests. None uses the network.
+No dependencies, except Playwright for six of the tests. None uses the network.
 
 ```bash
 node tests/unit.js
@@ -161,6 +182,10 @@ node tests/word.js
 
 ```bash
 node tests/share.js
+```
+
+```bash
+node tests/thoughts.js
 ```
 
 `vendor/prosemirror.js` is [ProseMirror](https://prosemirror.net) (MIT) in one file. To rebuild it, run `npm install && npm run build` in `tools/vendor`.

@@ -21,11 +21,11 @@
 </section>
 <div id="app" hidden>
   <header id="bar">
-    <button id="show-book" title="Show or hide the outline">Outline</button>
+    <button id="show-book" title="Show or hide the outline">Outline</button><button id="think" class="page-only">Thoughts</button>
     <button id="book-name" title="Rename the book"></button>
     <span class="group"><button id="go-page">Page</button><button id="go-map">Map</button></span>
     <span class="group page-only">
-      <button data-do="heading" data-key="Mod-Alt-1" title="Heading">Heading</button><button data-do="sub" data-key="Mod-Alt-2" title="Smaller heading">Sub</button><button data-do="quote" data-key="Mod-Alt-q" title="Quotation">Quote</button><button data-do="link" data-key="Mod-k" title="Link to a page, heading, paragraph or web address, or type [[">Link</button><button data-do="cite" data-key="Mod-Alt-c" title="Cite a source, or type [@">Cite</button><button data-do="footnote" data-key="Mod-Alt-f" title="Footnote">Note</button><button data-do="math" data-key="Mod-Alt-m" title="Equation, or type $x^2$ in the text">Equation</button><button id="type" title="Typeface and size">Type</button>
+      <button data-do="heading" data-key="Mod-Alt-1" title="Heading">Heading</button><button data-do="sub" data-key="Mod-Alt-2" title="Smaller heading">Sub</button><button data-do="quote" data-key="Mod-Alt-q" title="Quotation">Quote</button><button data-do="link" data-key="Mod-k" title="Link to a page, heading, paragraph or web address, or type [[">Link</button><button data-do="cite" data-key="Mod-Alt-c" title="Cite a source, or type [@">Cite</button><button data-do="footnote" data-key="Mod-Alt-f" title="Footnote">Note</button><button data-do="math" data-key="Mod-Alt-m" title="Equation, or type $x^2$ in the text">Maths</button><button id="type" title="Typeface and size">Type</button>
     </span>
     <span class="space"></span>
     <span class="group"><button id="timer"></button><button id="later"></button></span>
@@ -39,7 +39,7 @@
   </header>
   <nav id="outline" aria-label="Outline of the book"></nav>
   <main>
-    <div id="desk"><div id="paper"><input id="title" type="text" aria-label="Title" placeholder="UNTITLED" autocomplete="off"><div id="text"></div><ol id="footnotes" hidden></ol><section id="references" aria-label="References" hidden></section></div></div>
+    <div id="desk"><aside id="thoughts" aria-label="My thought process" hidden></aside><div id="paper"><input id="title" type="text" aria-label="Title" placeholder="UNTITLED" autocomplete="off"><div id="text"></div><ol id="footnotes" hidden></ol><section id="references" aria-label="References" hidden></section></div></div>
     <canvas id="map" aria-label="Map of the book. The outline and the panel at the side do the same by keyboard."></canvas>
   </main>
   <aside id="margin" aria-label="Margin"></aside>
@@ -57,6 +57,7 @@
 <script src="js/book.js"></script>
 <script src="js/typewriter.js"></script>
 <script src="js/editor.js"></script>
+<script src="js/thoughts.js"></script>
 <script src="js/margin.js"></script>
 <script src="js/aikit.js"></script>
 <script src="js/ai.js"></script>

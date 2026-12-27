@@ -6,6 +6,7 @@ my-book/
   book.json            title, order of the pages, places on the map, typeface and size
   later.json           distractions put aside while writing: [{ id, text, t, done }]
   margin/<id>.json     comments and to-do items of a page
+  thoughts/<id>.json   what you were thinking beside a page; never part of its text
   history/<id>.jsonl   every change to it
   bibliography/        references; every .json (CSL) and .bib file in it is read
   sources/             second-brain.json: what was read from Second Brain
@@ -44,7 +45,11 @@ One JSON object a line: `{ "t": time, "set": { id: text }, "del": [ids], "order"
 
 ## The margin
 
-`[{ id, kind, text, at, about, suggest, by, t, state }]`: `kind` is `question`, `missing`, `reading`, `check`, `grammar`, `todo`, or `comment` from a reader, whose `by` is then `reader:Name`; `at` a paragraph; `about` words in it; `state` `open`, `todo`, `done` or `gone`.
+`[{ id, kind, text, at, about, suggest, by, t, state }]`: `kind` is `question`, `missing`, `reading`, `check`, `grammar`, `thinking` (then with `thought`, the id of one), `todo`, or `comment` from a reader, whose `by` is then `reader:Name`; `at` a paragraph; `about` words in it; `state` `open`, `todo`, `done` or `gone`.
+
+## Thoughts
+
+`[{ id, at, about, n, end, endAbout, text, t, changed }]`: `at` a paragraph; `about` words in it, or empty for all of it; `n` which time those words occur, from 0; `end` and `endAbout` the last paragraph, when the passage is longer than one. `text` holds the signs as they are: ∴ ∵ → ⇒ ⇔ ∧ ∨ ¬ ≠ ≈ ∀ ∃ ◇ □ ⊥ ?
 
 ## A reading copy
 
@@ -52,4 +57,4 @@ One HTML file, with the chosen pages and the references cited in them. Its secur
 
 ## Shared with an AI
 
-`ai/page.md` holds the shared page, one paragraph a line, `[id @turn] text`, where `turn` says when it last changed; the works cited there follow as `source [key @turn] reference`; or `live: off` and nothing else. The AI adds files to `ai/comments/`; the app files them in the margin and removes them. `ai/CLAUDE.md` describes them.
+`ai/page.md` holds the shared page, one paragraph a line, `[id @turn] text`, where `turn` says when it last changed; the works cited there follow as `source [key @turn] reference`, and the thoughts as `thought [id @turn] on [paragraph] “words”: text`; or `live: off` and nothing else. The AI adds files to `ai/comments/`; the app files them in the margin and removes them. `ai/CLAUDE.md` describes them.

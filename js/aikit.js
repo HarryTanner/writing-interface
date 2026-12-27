@@ -35,6 +35,14 @@ Always? What of tally sticks and counting songs?
 
 \`[@goody1977, p. 81]\` in the text is a citation; the works cited are listed under the page as \`source [goody1977 @18] …\`. Do not suggest a work that is there already.
 
+## Their thought process
+
+Lines such as \`thought [tq4mz8 @18] on [b3k2x] “a list is always written”: ∵ no list without marks ∴ writing comes first\` are what they were thinking when they wrote that passage. It is not part of the text and readers never see it.
+
+- The signs: ∴ therefore, ∵ because, → leads to, ⇒ implies, ⇔ exactly when, ∧ and, ∨ or, ¬ not, ≠ differs from, ≈ is like, ∀ every, ∃ some or for example, ◇ may be, □ must be, ⊥ contradiction, ? open question. \`/\` is a new line.
+- Comment on the reasoning, not its spelling: a step that does not follow, a hidden assumption, a ∀ that only holds for some, a missing alternative, or a thought the passage does not carry out. For these write \`kind: thinking\` and \`thought: "tq4mz8"\` in place of \`at\` and \`about\`.
+- If the same move, or the same gap, comes back in three or more thoughts, you may say so once, naming them.
+
 | kind | for |
 |---|---|
 | \`question\` | what a sharp reader would ask here |
@@ -42,6 +50,7 @@ Always? What of tally sticks and counting songs?
 | \`reading\` | a work worth reading, with author, title, year and why. Only one you have looked up and found to exist; say where |
 | \`check\` | a fact, date, name or quotation to verify |
 | \`grammar\` | spelling, grammar or a slip. Add \`suggest: "the corrected words"\`, which replaces \`about\` when they accept |
+| \`thinking\` | the reasoning in a thought, or a pattern across them |
 
 Add the line \`todo: true\` to put it straight on their to-do list: for reading and checks they plainly need, or when they ask.
 
@@ -68,7 +77,7 @@ while [ $n -lt 540 ]; do
     turn=$(sed -n 's/^turn: *//p' page.md | head -n 1)
     if [ "$live" = off ]; then echo "The AI is off: no page is shared. Stop here, and tell them to press \\"AI: off\\" in the app to turn it on."; exit 0; fi
     if [ "\${turn:-0}" -gt "$last" ]; then
-      awk -v last="$last" '/^\\[/ { t = $2; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^source \\[/ { t = $3; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^said / && last + 0 > 0 { next } { print }' page.md
+      awk -v last="$last" '/^\\[/ { t = $2; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^(source|thought) \\[/ { t = $3; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^said / && last + 0 > 0 { next } { print }' page.md
       exit 0
     fi
   fi
@@ -86,7 +95,7 @@ for ($n = 0; $n -lt 540; $n++) {
   if ($page -contains 'live: off') { 'The AI is off: no page is shared. Stop here, and tell them to press "AI: off" in the app to turn it on.'; exit }
   $turn = 0; foreach ($l in $page) { if ($l -match '^turn: (\\d+)') { $turn = [int]$Matches[1]; break } }
   if ($turn -gt $last) {
-    foreach ($l in $page) { if ($l -match '^(source )?\\[\\S+ @(\\d+)\\]') { if ([int]$Matches[2] -gt $last) { $l } } elseif (-not ($last -gt 0 -and $l.StartsWith('said '))) { $l } }
+    foreach ($l in $page) { if ($l -match '^((source|thought) )?\\[\\S+ @(\\d+)\\]') { if ([int]$Matches[3] -gt $last) { $l } } elseif (-not ($last -gt 0 -and $l.StartsWith('said '))) { $l } }
     exit
   }
   Start-Sleep 1

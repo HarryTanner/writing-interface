@@ -4,11 +4,11 @@
 (function (W) {
   const { h } = W, X = (W.ai = { on: null, turn: 0, heard: 0 }), S = W.store;
   const PAUSE = 4000, MOST = 45000;                      // share when you have paused this long, or have gone on this long
-  let works = new Map(), seen = new Map(), since = 0, timer = null, poll = null, observer = null, odd = new Map(), last = '';
+  let minds = new Map(), works = new Map(), seen = new Map(), since = 0, timer = null, poll = null, observer = null, odd = new Map(), last = '';
 
   X.set = async (id) => {
     if (X.on === id) return; const was = X.on;
-    X.on = id; clearTimeout(timer); timer = null; since = 0; seen = new Map(); works = new Map(); last = '';
+    X.on = id; clearTimeout(timer); timer = null; since = 0; seen = new Map(); works = new Map(); minds = new Map(); last = '';
     if (id && S.kind !== 'folder') { X.on = null; W.toast('An AI can only read along when the book is in a folder on this computer.'); return; }
     if (id) {
       await S.turn(async () => {
@@ -25,11 +25,12 @@
   const STATE = { open: 'waiting', todo: 'on the to-do list', done: 'done', gone: 'dismissed or dealt with' };
   async function share() {
     clearTimeout(timer); timer = null; since = 0; const p = W.app.page; if (!X.on || !p || p.id !== X.on) return;
-    const blocks = W.md.blocks(W.editor.doc()), cited = W.sources.list(W.editor.cited()), text = blocks.map((b) => b.id + b.text).join('\n') + p.title + JSON.stringify(cited); if (text === last) return; last = text; X.turn++;
+    const blocks = W.md.blocks(W.editor.doc()), cited = W.sources.list(W.editor.cited()), mind = W.thoughts.page === p.id ? W.thoughts.items.filter((t) => t.text.trim()).map((t) => ({ id: t.id, line: 'on [' + t.at + ']' + (t.end ? ' to [' + t.end + ']' : '') + (t.about ? ' “' + W.clip(W.md.plain(t.about), 160) + (t.end ? '…' : '') + '”' : '') + ': ' + t.text.replace(/\s*\n\s*/g, ' / ').trim() })) : [], text = blocks.map((b) => b.id + b.text).join('\n') + mind.map((t) => t.id + t.line).join('\n') + p.title + JSON.stringify(cited); if (text === last) return; last = text; X.turn++;
     const now = new Map(blocks.map((b) => [b.id, b.text])); for (const [id, t] of now) if (!seen.has(id) || seen.get(id).text !== t) seen.set(id, { text: t, turn: X.turn }); for (const id of [...seen.keys()]) if (!now.has(id)) seen.delete(id);
     for (const r of cited) if (!works.has(r.key) || works.get(r.key).line !== r.line) works.set(r.key, { line: r.line, turn: X.turn });
+    for (const t of mind) if (!minds.has(t.id) || minds.get(t.id).line !== t.line) minds.set(t.id, { line: t.line, turn: X.turn });
     const said = W.margin.items.filter((c) => c.by !== 'me' && !/^reader:/.test(c.by) && c.kind !== 'todo').slice(-60).map((c) => 'said [' + (c.at || '-') + '] ' + c.kind + ' (' + STATE[c.state] + '): ' + W.clip((c.about ? '“' + c.about + '” ' : '') + (c.suggest != null ? '→ ' + c.suggest + ' ' : '') + (c.text || ''), 140));
-    const out = '---\npage: ' + JSON.stringify(p.id) + '\ntitle: ' + JSON.stringify(p.title) + '\nturn: ' + X.turn + '\nlive: on\n---\n\n' + blocks.map((b) => '[' + b.id + ' @' + seen.get(b.id).turn + '] ' + b.text.replace(/\\\n(> )?/g, ' / ').replace(/\n/g, ' ')).join('\n\n') + '\n' + (cited.length ? '\n' + cited.map((r) => 'source [' + r.key + ' @' + works.get(r.key).turn + '] ' + r.line.replace(/\s+/g, ' ')).join('\n') + '\n' : '') + (said.length ? '\n' + said.join('\n') + '\n' : '');
+    const out = '---\npage: ' + JSON.stringify(p.id) + '\ntitle: ' + JSON.stringify(p.title) + '\nturn: ' + X.turn + '\nlive: on\n---\n\n' + blocks.map((b) => '[' + b.id + ' @' + seen.get(b.id).turn + '] ' + b.text.replace(/\\\n(> )?/g, ' / ').replace(/\n/g, ' ')).join('\n\n') + '\n' + (cited.length ? '\n' + cited.map((r) => 'source [' + r.key + ' @' + works.get(r.key).turn + '] ' + r.line.replace(/\s+/g, ' ')).join('\n') + '\n' : '') + (mind.length ? '\n' + mind.map((t) => 'thought [' + t.id + ' @' + minds.get(t.id).turn + '] ' + t.line).join('\n') + '\n' : '') + (said.length ? '\n' + said.join('\n') + '\n' : '');
     const id = X.on; await S.turn(async () => { if (X.on === id) await S.write('ai/page.md', out); });
   }
   X.changed = () => { if (!X.on) return; const now = Date.now(); since = since || now; clearTimeout(timer); timer = setTimeout(share, Math.max(0, Math.min(PAUSE, since + MOST - now))); };
@@ -39,10 +40,11 @@
   const read = (name, text) => {
     const { meta, body, head } = W.readFile(text); if (!head) throw new Error('it must begin with a block of “key: value” lines between two lines of ---');
     if (String(meta.page) !== X.on) throw new Error('page must be ' + X.on);
-    const kind = String(meta.kind || 'question'); if (!W.margin.KIND[kind]) throw new Error('kind must be question, missing, reading, check or grammar');
+    const kind = String(meta.kind || 'question'); if (!W.margin.KIND[kind]) throw new Error('kind must be question, missing, reading, check, grammar or thinking');
     if (!body && meta.suggest == null) throw new Error('it says nothing yet');
+    const mind = meta.thought ? W.thoughts.items.find((t) => t.id === String(meta.thought)) : null; if (meta.thought && !mind) throw new Error('there is no thought ' + W.clip(meta.thought, 20)); if (mind) { meta.at = mind.at; meta.about = null; }
     const about = meta.about == null ? '' : String(meta.about), r = meta.at || about ? W.editor.find(String(meta.at || ''), about) : null;
-    return { id: W.rand(6), kind, text: body, at: r ? W.editor.doc().resolve(r.from).node(1).attrs.id : undefined, about: about || undefined, suggest: meta.suggest == null ? undefined : String(meta.suggest), by: String(meta.author || 'ai'), t: new Date().toISOString(), state: meta.todo === true ? 'todo' : 'open' };
+    return { id: W.rand(6), kind, thought: mind ? mind.id : undefined, text: body, at: r ? W.editor.doc().resolve(r.from).node(1).attrs.id : undefined, about: about || undefined, suggest: meta.suggest == null ? undefined : String(meta.suggest), by: String(meta.author || 'ai'), t: new Date().toISOString(), state: meta.todo === true ? 'todo' : 'open' };
   };
   async function take() {
     const id = X.on; if (!id) return;
