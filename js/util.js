@@ -43,7 +43,7 @@ window.W = window.W || {};
     const input = W.h('input', { type: 'text', value: o.value || '', placeholder: o.placeholder || '', 'aria-label': title }), d = W.h('dialog', { class: 'ask' },
       W.h('form', { method: 'dialog', onsubmit: () => { d.returnValue = 'ok'; } }, W.h('h2', null, title), o.text && W.h('p', null, o.text), input,
         W.h('div', { class: 'row' }, W.h('button', { type: 'submit', class: 'main' }, o.ok || 'OK'), W.h('button', { type: 'button', onclick: () => d.close('') }, 'Cancel'))));
-    d.addEventListener('close', () => { d.remove(); done(d.returnValue === 'ok' && input.value.trim() ? input.value.trim() : null); });
+    d.addEventListener('close', () => { d.remove(); done(d.returnValue === 'ok' && (input.value.trim() || o.empty) ? input.value.trim() : null); });
     document.body.append(d); d.showModal(); input.select();
   });
   /* A list to search and choose from. find(query) gives [{ label, sub, value }]. Resolves to a value, or null. */

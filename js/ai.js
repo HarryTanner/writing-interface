@@ -4,11 +4,11 @@
 (function (W) {
   const { h } = W, X = (W.ai = { on: null, turn: 0, heard: 0 }), S = W.store;
   const PAUSE = 4000, MOST = 45000;                      // share when you have paused this long, or have gone on this long
-  let seen = new Map(), since = 0, timer = null, poll = null, observer = null, odd = new Map(), last = '';
+  let works = new Map(), seen = new Map(), since = 0, timer = null, poll = null, observer = null, odd = new Map(), last = '';
 
   X.set = async (id) => {
     if (X.on === id) return; const was = X.on;
-    X.on = id; clearTimeout(timer); timer = null; since = 0; seen = new Map(); last = '';
+    X.on = id; clearTimeout(timer); timer = null; since = 0; seen = new Map(); works = new Map(); last = '';
     if (id && S.kind !== 'folder') { X.on = null; W.toast('An AI can only read along when the book is in a folder on this computer.'); return; }
     if (id) {
       await S.turn(async () => {
@@ -25,10 +25,11 @@
   const STATE = { open: 'waiting', todo: 'on the to-do list', done: 'done', gone: 'dismissed or dealt with' };
   async function share() {
     clearTimeout(timer); timer = null; since = 0; const p = W.app.page; if (!X.on || !p || p.id !== X.on) return;
-    const blocks = W.md.blocks(W.editor.doc()), text = blocks.map((b) => b.id + b.text).join('\n') + p.title; if (text === last) return; last = text; X.turn++;
+    const blocks = W.md.blocks(W.editor.doc()), cited = W.sources.list(W.editor.cited()), text = blocks.map((b) => b.id + b.text).join('\n') + p.title + JSON.stringify(cited); if (text === last) return; last = text; X.turn++;
     const now = new Map(blocks.map((b) => [b.id, b.text])); for (const [id, t] of now) if (!seen.has(id) || seen.get(id).text !== t) seen.set(id, { text: t, turn: X.turn }); for (const id of [...seen.keys()]) if (!now.has(id)) seen.delete(id);
+    for (const r of cited) if (!works.has(r.key) || works.get(r.key).line !== r.line) works.set(r.key, { line: r.line, turn: X.turn });
     const said = W.margin.items.filter((c) => c.by !== 'me' && c.kind !== 'todo').slice(-60).map((c) => 'said [' + (c.at || '-') + '] ' + c.kind + ' (' + STATE[c.state] + '): ' + W.clip((c.about ? '“' + c.about + '” ' : '') + (c.suggest != null ? '→ ' + c.suggest + ' ' : '') + (c.text || ''), 140));
-    const out = '---\npage: ' + JSON.stringify(p.id) + '\ntitle: ' + JSON.stringify(p.title) + '\nturn: ' + X.turn + '\nlive: on\n---\n\n' + blocks.map((b) => '[' + b.id + ' @' + seen.get(b.id).turn + '] ' + b.text.replace(/\\\n(> )?/g, ' / ').replace(/\n/g, ' ')).join('\n\n') + '\n' + (said.length ? '\n' + said.join('\n') + '\n' : '');
+    const out = '---\npage: ' + JSON.stringify(p.id) + '\ntitle: ' + JSON.stringify(p.title) + '\nturn: ' + X.turn + '\nlive: on\n---\n\n' + blocks.map((b) => '[' + b.id + ' @' + seen.get(b.id).turn + '] ' + b.text.replace(/\\\n(> )?/g, ' / ').replace(/\n/g, ' ')).join('\n\n') + '\n' + (cited.length ? '\n' + cited.map((r) => 'source [' + r.key + ' @' + works.get(r.key).turn + '] ' + r.line.replace(/\s+/g, ' ')).join('\n') + '\n' : '') + (said.length ? '\n' + said.join('\n') + '\n' : '');
     const id = X.on; await S.turn(async () => { if (X.on === id) await S.write('ai/page.md', out); });
   }
   X.changed = () => { if (!X.on) return; const now = Date.now(); since = since || now; clearTimeout(timer); timer = setTimeout(share, Math.max(0, Math.min(PAUSE, since + MOST - now))); };

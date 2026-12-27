@@ -6,6 +6,8 @@ my-book/
   book.json            title, order of the pages, places on the map
   margin/<id>.json     comments and to-do items of a page
   history/<id>.jsonl   every change to it
+  bibliography/        references; every .json (CSL) and .bib file in it is read
+  sources/             second-brain.json: what was read from Second Brain
   bin/                 pages thrown away
   conflicts/           another program's version, when both changed a page at once
   ai/                  what is shared with an AI, and nothing else
@@ -30,6 +32,7 @@ Few people were.^[See [@goody1977, p. 81].] Compare [Lists](lists-before-writing
 - `type`: `page` or `question`. `status`: `idea`, `draft`, `done`. `needs`: ids of what it depends on. `question`: the question it began as. Other keys are kept.
 - Every paragraph, heading and quotation ends with ` ^id`, which never changes. A file without them can be dropped in; they are added when it is first edited.
 - Footnotes stand in the text, `^[like this]`. `[^1]` with a definition is also read. `*italic*`, `**bold**`, `> quotation`; `\` at the end of a line breaks it.
+- `[@key, p. 42]`, `[see @key; -@other]`: citations, as pandoc and Zotero write them. The key is Better BibTeX's, or else author, year and first word, as in Second Brain.
 - Lists, tables and code are kept as text, not laid out.
 
 ## The history
@@ -42,4 +45,4 @@ One JSON object a line: `{ "t": time, "set": { id: text }, "del": [ids], "order"
 
 ## Shared with an AI
 
-`ai/page.md` holds the shared page, one paragraph a line, `[id @turn] text`, where `turn` says when it last changed; or `live: off` and nothing else. The AI adds files to `ai/comments/`; the app files them in the margin and removes them. `ai/CLAUDE.md` describes them.
+`ai/page.md` holds the shared page, one paragraph a line, `[id @turn] text`, where `turn` says when it last changed; the works cited there follow as `source [key @turn] reference`; or `live: off` and nothing else. The AI adds files to `ai/comments/`; the app files them in the margin and removes them. `ai/CLAUDE.md` describes them.

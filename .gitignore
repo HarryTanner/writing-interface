@@ -7,6 +7,8 @@ node_modules/
 /bin/
 /conflicts/
 /ai/
+/bibliography/
+/sources/
 /book.json
 # keys and logins: never commit them
 .env*

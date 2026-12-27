@@ -12,6 +12,7 @@
       text: { group: 'inline' },
       break: { group: 'inline', inline: true, selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
       footnote: { group: 'inline', inline: true, atom: true, attrs: { text: { default: '' } }, parseDOM: [{ tag: 'sup[data-note]', getAttrs: (el) => ({ text: el.getAttribute('data-note') }) }], toDOM: (n) => ['sup', { class: 'fn', 'data-note': n.attrs.text, title: n.attrs.text }] },
+      cite: { group: 'inline', inline: true, atom: true, attrs: { text: {} }, parseDOM: [{ tag: 'span[data-cite]', getAttrs: (el) => ({ text: el.getAttribute('data-cite') }) }], toDOM: (n) => ['span', { class: 'cite', 'data-cite': n.attrs.text }, '[' + n.attrs.text + ']'] },
     },
     marks: {
       link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href]', getAttrs: (el) => ({ href: el.getAttribute('href') }) }], toDOM: (m) => ['a', { href: m.attrs.href, title: m.attrs.href }, 0] },
@@ -30,6 +31,7 @@
     block.forEach((n) => {
       if (n.type === N.break) return items.push({ raw: '\\\n' });
       if (n.type === N.footnote) return items.push({ raw: note(n.attrs.text) });
+      if (n.type === N.cite) return items.push({ raw: '[' + n.attrs.text + ']', cite: true });
       const em = !!M.em.isInSet(n.marks), strong = !!M.strong.isInSet(n.marks), l = M.link.isInSet(n.marks), link = l ? l.attrs.href : null, [, a, t, z] = /^(\s*)([\s\S]*?)(\s*)$/.exec(n.text);
       add(a, false, false, link); add(t, em, strong, link); add(z, false, false, link);
     });
@@ -37,10 +39,10 @@
     let out = '', em = false, strong = false, link = null;
     const marks = (e, s) => { if (strong !== s) { out += '**'; strong = s; } if (em !== e) { out += '*'; em = e; } };
     const href = (u) => u.replace(/[()\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
-    for (const i of items) {
+    for (const [at, i] of items.entries()) {
       const to = i.raw ? null : i.link;
       if (to !== link) { marks(false, false); if (link !== null) out += '](' + href(link) + ')'; if (to !== null) out += '['; link = to; }
-      marks(!!i.em, !!i.strong); out += i.raw || esc(i.t, link !== null);
+      marks(!!i.em, !!i.strong); out += i.raw || (at && items[at - 1].cite && i.t[0] === '(' && !out.endsWith('*') && !out.endsWith('](') ? '\\' : '') + esc(i.t, link !== null);
     }
     marks(false, false); if (link !== null) out += '](' + href(link) + ')';
     return out.trim().split('\n').map((l) => l.replace(/^(\s*)(#{1,6}(?=\s)|>|```|\^(?!\[)|---\s*$)/, '$1\\$2')).join('\n');
@@ -49,6 +51,10 @@
   md.block = (b) => { const t = md.inline(b); return !t ? '' : b.type === N.heading ? '#'.repeat(b.attrs.level) + ' ' + t.replace(/\\\n/g, ' ') : b.type === N.quote ? '> ' + t.replace(/\n/g, '\n> ') : t; };
   md.blocks = (doc) => { const out = []; doc.forEach((b) => { const text = md.block(b); if (text) out.push({ id: b.attrs.id, text, node: b }); }); return out; };
   md.write = (doc) => md.blocks(doc).map((b) => b.text + (b.id ? ' ^' + b.id : '')).join('\n\n');
+
+  /* What stands between the brackets of a citation, as Zotero and pandoc write it: @key, p. 42; see also @other */
+  md.isCite = (t) => t.split(';').every((p) => /^\s*(?:[^@]*?\s)?-?@[\w:.#$%&+?<>~\/-]*\w\s*(?:,.*)?$/s.test(p));
+  const CITES = /\[([^\[\]\\*]{2,400})\]/g;
 
   /* ---- reading ---- */
   const LIST = /^\s*([-+*]|\d+[.)])\s/;
@@ -67,6 +73,7 @@
         if (!d && j < src.length) { flush(); out.push(N.footnote.create({ text: t.replace(/\n/g, ' ') })); i = j + 1; continue; }
       }
       let m;
+      if (c === '[' && (m = /^\[([^\[\]\\*]{2,400})\](?!\()/.exec(rest)) && md.isCite(m[1])) { flush(); out.push(N.cite.create({ text: m[1].replace(/\s+/g, ' ').trim() })); i += m[0].length; continue; }
       if (c === '[' && (m = /^\[\^([^\]\s]+)\]/.exec(rest)) && notes.has(m[1])) { flush(); out.push(N.footnote.create({ text: notes.get(m[1]) })); i += m[0].length; continue; }
       if (c === '[' && (m = /^\[((?:\\[\s\S]|[^\[\]\\])*)\]\(([^()\s]+)\)/.exec(rest)) && m[1]) { flush(); out.push(...inline(m[1], notes, M.link.create({ href: m[2] }).addToSet(marks()))); i += m[0].length; continue; }
       if (c === '*' && !literal) {
@@ -109,7 +116,7 @@
 
   /* Plain words, for counting, searching and labels. */
   md.plain = (text) => String(text || '').replace(/(^|\s)\^[\w-]+[ \t]*$/gm, '').replace(/\^\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/(^|[^\\])\[((?:\\.|[^\[\]\\])*)\]\([^()\s]+\)/g, '$1$2').replace(/(^|[^\\])\*+/g, '$1').replace(/\\\n/g, ' ').replace(/\\([!-/:-@[-`{-~])/g, '$1');
-  md.words = (text) => (md.plain(text).match(/[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu) || []).length;
+  md.words = (text) => (md.plain(text).replace(CITES, (m, t) => (md.isCite(t) ? ' ' : m)).match(/[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu) || []).length;
   /* The pages a text links to. */
   md.links = (text) => [...new Set([...String(text || '').matchAll(/\]\(([^()\s:#]+)\.md(?:#[^()\s]*)?\)/g)].map((m) => { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }))];
 })(window.W);

@@ -15,7 +15,11 @@
   /* A version is kept when you pause, move to another paragraph, or leave. */
   A.log = () => { clearTimeout(logTimer); logTimer = null; const p = A.page; if (!p) return; const blocks = md.blocks(E.doc()).map((b) => ({ id: b.id, text: b.text })); return S.turn(async () => { if ((await W.history.record(p.id, blocks)) && A.page === p && W.margin.tab === 'versions') W.margin.draw(); }); };
   A.keep = async () => { A.log(); await A.save(); };
-  const saveBook = () => { clearTimeout(bookTimer); bookTimer = setTimeout(() => { bookTimer = null; S.turn(() => S.write('book.json', JSON.stringify({ app: 'writing-interface', format: 1, title: book.title, order: book.order, places: book.places, view: book.view }, null, 1))); }, 400); };
+  const writeBook = () => { clearTimeout(bookTimer); bookTimer = null; S.turn(() => S.write('book.json', JSON.stringify({ app: 'writing-interface', format: 1, id: book.id, title: book.title, order: book.order, places: book.places, view: book.view }, null, 1))); };
+  const saveBook = () => { clearTimeout(bookTimer); bookTimer = setTimeout(writeBook, 400); };
+
+  /* Everything written down, before the page is loaded again. False when something could not be. */
+  A.settle = async () => { if (!A.ready) return true; if (W.ai.on) await W.ai.set(null); if (bookTimer) writeBook(); await A.keep(); await S.chain; return !dirty.size && !S.failed; };
 
   /* ---- pages ---- */
   const newId = (title) => { const base = W.slug(title) || 'page-' + W.rand(4); let id = base, n = 2; while (used.has(id)) id = base + '-' + n++; used.add(id); return id; };
@@ -58,6 +62,22 @@
     return { href: url(v.p, id), label: words || v.label };
   };
 
+  /* ---- sources ---- */
+  A.sourced = () => { E.recite(); W.margin.draw(); draw(); W.ai.changed(); };
+  A.citedInBook = () => { fresh(); return [...new Set(all().filter((p) => p.type === 'page').flatMap((p) => W.sources.keys(p.body)))]; };
+  /* "goody, 81" finds the work and gives the page. Resolves to what goes between the brackets, or null. */
+  A.pickSource = () => {
+    if (!W.sources.by.size) { document.body.classList.remove('no-margin'); W.margin.go('sources'); W.toast('There are no sources yet: connect Zotero or Second Brain in the margin.'); return Promise.resolve(null); }
+    return W.pick('Cite…', 'Author, title or year; then a comma and the page: goody, 81', (q) => { const m = /^(.*?)\s*(?:,\s*|\s(?=pp?\.\s*\d))(.*)$/.exec(q), at = m ? m[2].trim() : ''; let hits = W.sources.search(m ? m[1] : q), loc = at; if (!hits.length && m) { hits = W.sources.search(q.replace(/,/g, ' ')); loc = ''; } return hits.map(([k, s]) => ({ label: W.sources.short(s) + (loc ? ', ' + W.sources.mark(k, loc).slice(k.length + 3) : ''), sub: s.title || '', value: W.sources.mark(k, loc) })); });
+  };
+  A.citeMenu = (text, e, put) => {
+    const cs = W.sources.parts(text) || [], one = cs.length === 1 && cs[0], s = one && W.sources.by.get(one.key), z = s && W.sources.zoteroLink(s);
+    W.menu(e.clientX, e.clientY + 14, cs.map((c) => (W.sources.by.has(c.key) ? W.sources.line(W.sources.by.get(c.key)) : c.key + ' is not in your bibliography.')).join(' '), [
+      one && ['Page…', async () => { const at = await W.ask('Which page?', { value: one.at.replace(/^pp?\.\s*/, ''), placeholder: '81', ok: 'Cite', empty: true }); if (at !== null) put((one.pre ? one.pre + ' ' : '') + (one.bare ? '-' : '') + W.sources.mark(one.key, at)); }],
+      ['Add another work…', async () => { const t = await A.pickSource(); if (t) put(text + '; ' + t); }], ['Another work instead…', async () => { const t = await A.pickSource(); if (t) put(t); }], z && ['Show in Zotero', () => window.open(z)], ['Remove', () => put(null)]]);
+  };
+  A.bringQuestion = (title, body) => { const q = A.create({ title: title.replace(/\s+/g, ' ').trim(), type: 'question', body: md.write(md.read(body || '')) }); W.toast('On the map.', 'See it', () => A.open(q.id)); };
+
   /* ---- the outline ---- */
   const heads = () => { const out = []; if (A.page) E.doc().forEach((b) => { if (b.type.name === 'heading' && b.textContent) out.push({ id: b.attrs.id, level: b.attrs.level, text: b.textContent }); }); return out; };
   function outline() {
@@ -74,7 +94,7 @@
     };
     const words = pages.reduce((n, p) => n + md.words(p.body), 0), better = book.sorted(direct(), ids);
     $('#outline').replaceChildren(h('ol', { class: 'pages' }, ids.map(row)), h('button', { class: 'plus', onclick: A.newPage }, '+ New page'),
-      ...(better.join() !== ids.join() ? [h('button', { class: 'plus', title: 'Change the order as little as possible, so that every page comes after what it depends on', onclick: () => { const was = [...ids]; book.order = better; saveBook(); outline(); draw(); W.toast('Put in the order the arrows suggest.', 'Undo', () => { book.order = was; saveBook(); outline(); draw(); }); } }, 'Order by the arrows')] : []), h('p', { class: 'hint' }, W.count(pages.length, 'page') + ', ' + W.count(words, 'word')));
+      ...(better.join() !== ids.join() ? [h('button', { class: 'plus', title: 'Change the order as little as possible, so that every page comes after what it depends on', onclick: () => { const was = [...ids]; book.order = better; saveBook(); outline(); draw(); W.toast('Put in the order the arrows suggest.', 'Undo', () => { book.order = was; saveBook(); outline(); draw(); }); } }, 'Order by the arrows')] : []), h('p', { class: 'hint' }, W.count(pages.length, 'page') + ', ' + W.count(words, 'word')), h('p', { class: 'hint' }, h('button', { title: 'You have version ' + W.version.number, onclick: () => W.update.check(true) }, 'Look for an update')));
   }
   /* What a page depends on, also by way of questions in between. */
   const through = (p) => { const out = new Set(), seen = new Set(), go = (q) => { for (const n of q.needs) { const x = A.pages.get(n); if (!x || seen.has(n)) continue; seen.add(n); if (x.type === 'question') go(x); else out.add(n); } }; go(p); return [...out]; };
@@ -86,7 +106,7 @@
     pages.filter((p) => !book.places[p.id]).forEach((p) => { const near = [...p.needs, ...pages.filter((q) => q.needs.includes(p.id)).map((q) => q.id)].map((id) => book.places[id]).filter(Boolean), n = Object.keys(book.places).filter((id) => A.pages.has(id)).length;
       map.nodes = pages.filter((q) => book.places[q.id]).map((q) => ({ x: book.places[q.id][0], y: book.places[q.id][1], w: 260, h: 150 }));
       book.places[p.id] = near.length ? map.free(near.reduce((a, c) => a + c[0], 0) / near.length, near.reduce((a, c) => a + c[1], 0) / near.length + 200) : map.free((n % 4) * 320 - 480, Math.floor(n / 4) * 240); saveBook(); });
-    const node = (p) => { const [x, y] = book.places[p.id], n = md.words(p.body); return { id: p.id, kind: p.type, x, y, title: p.title, sub: W.clip(md.plain(p.body.split(/\n\n/).find((b) => !/^(#|>|Builds on |Leads to )/.test(b)) || ''), 110), foot: p.status + ' · ' + W.count(n, 'word'), trouble: bad.has(p.id), no: p.type === 'page' ? order.indexOf(p.id) + 1 : 0 }; };
+    const node = (p) => { const [x, y] = book.places[p.id], n = md.words(p.body); return { id: p.id, kind: p.type, x, y, title: p.title, sub: W.clip(W.sources.show(md.plain(p.body.split(/\n\n/).find((b) => !/^(#|>|Builds on |Leads to )/.test(b)) || ''), true), 110), foot: p.status + ' · ' + W.count(n, 'word'), trouble: bad.has(p.id), no: p.type === 'page' ? order.indexOf(p.id) + 1 : 0 }; };
     const edges = []; for (const p of pages) { for (const n of p.needs) if (A.pages.has(n) && n !== p.id) edges.push({ a: p.id, b: n, bad: book.circular(pages, p.id, n) }); for (const n of md.links(p.body)) if (A.pages.has(n) && n !== p.id && !p.needs.includes(n) && !A.pages.get(n).needs.includes(p.id)) edges.push({ a: p.id, b: n, faint: true }); }
     map.sel = sel; map.set(pages.map(node), edges); side();
   }
@@ -163,6 +183,7 @@
         if (p) { Object.assign(p, x); if (A.page === p) { $('#title').value = p.title; if (md.write(E.doc()) !== p.body) E.load(p); } } else { A.pages.set(x.id, x); used.add(x.id); } any = true;
       }
       if (any) { draw(); outline(); chrome(); }
+      if (await W.sources.look()) A.sourced();
     });
     setTimeout(follow, 2500);
   }
@@ -170,15 +191,16 @@
   async function begin(root, kind) {
     S.open(root, kind); let got; try { got = await S.load(); } catch (e) { return W.toast('This folder cannot be opened: ' + e.message); }
     if (kind === 'folder') S.remember(root); A.pages = new Map(got.pages.map((p) => [p.id, p])); used = got.used; const b = got.book || {};
-    book.title = typeof b.title === 'string' ? b.title : ''; book.order = Array.isArray(b.order) ? b.order : []; book.places = b.places && typeof b.places === 'object' ? b.places : {}; book.view = b.view && Number.isFinite(b.view.k) ? b.view : null;
+    book.id = typeof b.id === 'string' ? b.id : W.rand(8); if (!b.id) saveBook(); book.title = typeof b.title === 'string' ? b.title : ''; book.order = Array.isArray(b.order) ? b.order : []; book.places = b.places && typeof b.places === 'object' ? b.places : {}; book.view = b.view && Number.isFinite(b.view.k) ? b.view : null;
     $('#welcome').hidden = true; $('#app').hidden = false; W.ai.wipe();                    // a copy left when the window was closed
+    await W.sources.open();
     let last = null; try { last = localStorage.getItem('writing-interface-page'); } catch (e) { /* none */ }
     const open = A.pages.has(last) && A.pages.get(last).type === 'page' ? last : listed()[0];
     if (open) await A.open(open); else { show('map'); if (!A.pages.size) A.newPage(); } if (kind === 'browser' && navigator.storage.persist) navigator.storage.persist();
     A.ready = true; setTimeout(follow, 2500);
   }
 
-  E.start($('#text'));
+  E.start($('#text')); W.update.start();
   $('#go-page').onclick = () => A.page && show('page'); $('#go-map').onclick = () => { if (logTimer) A.log(); show('map'); };
   $('#ai').onclick = A.toggleAI; $('#sound').onclick = () => { W.type.setSound(!W.type.sound); chrome(); if (W.type.sound) W.type.play('key'); }; $('#show-book').onclick = () => side0('no-book'); $('#show-margin').onclick = () => side0('no-margin'); $('#print').onclick = () => print();
   $('#book-name').onclick = async () => { const t = await W.ask('What is the book called?', { value: book.title || S.name }); if (t) { book.title = t; saveBook(); chrome(); } };

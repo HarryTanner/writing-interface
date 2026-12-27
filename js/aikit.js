@@ -32,6 +32,8 @@ Always? What of tally sticks and counting songs?
 - \`author\`: your own name, such as \`"ai:claude"\` or \`"ai:gpt"\`.
 - Every value on one line, in double quotes. Below, one to three sentences, plain words.
 
+\`[@goody1977, p. 81]\` in the text is a citation; the works cited are listed under the page as \`source [goody1977 @18] …\`. Do not suggest a work that is there already.
+
 | kind | for |
 |---|---|
 | \`question\` | what a sharp reader would ask here |
@@ -65,7 +67,7 @@ while [ $n -lt 540 ]; do
     turn=$(sed -n 's/^turn: *//p' page.md | head -n 1)
     if [ "$live" = off ]; then echo "The AI is off: no page is shared. Stop here, and tell them to press \\"AI: off\\" in the app to turn it on."; exit 0; fi
     if [ "\${turn:-0}" -gt "$last" ]; then
-      awk -v last="$last" '/^\\[/ { t = $2; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^said / && last + 0 > 0 { next } { print }' page.md
+      awk -v last="$last" '/^\\[/ { t = $2; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^source \\[/ { t = $3; gsub(/[^0-9]/, "", t); if (t + 0 > last + 0) print; next } /^said / && last + 0 > 0 { next } { print }' page.md
       exit 0
     fi
   fi
@@ -83,7 +85,7 @@ for ($n = 0; $n -lt 540; $n++) {
   if ($page -contains 'live: off') { 'The AI is off: no page is shared. Stop here, and tell them to press "AI: off" in the app to turn it on.'; exit }
   $turn = 0; foreach ($l in $page) { if ($l -match '^turn: (\\d+)') { $turn = [int]$Matches[1]; break } }
   if ($turn -gt $last) {
-    foreach ($l in $page) { if ($l -match '^\\[\\S+ @(\\d+)\\]') { if ([int]$Matches[1] -gt $last) { $l } } elseif (-not ($last -gt 0 -and $l.StartsWith('said '))) { $l } }
+    foreach ($l in $page) { if ($l -match '^(source )?\\[\\S+ @(\\d+)\\]') { if ([int]$Matches[2] -gt $last) { $l } } elseif (-not ($last -gt 0 -and $l.StartsWith('said '))) { $l } }
     exit
   }
   Start-Sleep 1

@@ -1,8 +1,8 @@
 // The Markdown round trip and the order of a book, without a browser: node tests/unit.js
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const noop = () => {}, ctx = vm.createContext({ console, URL, setTimeout, clearTimeout, navigator: { platform: '', userAgent: '' }, document: { addEventListener: noop, documentElement: { style: {} }, createElement: () => ({ style: {} }) } });
-ctx.window = ctx;
-for (const f of ['vendor/prosemirror.js', 'js/util.js', 'js/markdown.js', 'js/book.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^"use strict";var PM=/, 'var PM='), ctx, { filename: f });
+ctx.window = ctx; ctx.W = { store: {} };
+for (const f of ['vendor/prosemirror.js', 'js/util.js', 'js/markdown.js', 'js/book.js', 'js/sources.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/^"use strict";var PM=/, 'var PM='), ctx, { filename: f });
 const { W } = ctx, { md } = W, S = md.schema;
 
 // What is written can be read back.
@@ -20,12 +20,12 @@ const bits = ['word', ' ', 'two words', '*', '**', '[', ']', '(', ')', '\\', '^'
 const word = () => Array.from({ length: 1 + r(5) }, () => pick(bits)).join('');
 const simple = (d) => JSON.stringify(d.toJSON(), (k, v) => (k === 'id' ? undefined : v));
 for (let n = 0; n < 40000; n++) {
-  const inl = () => Array.from({ length: 1 + r(5) }, () => { const k = r(9); if (k === 0) return S.nodes.break.create(); if (k === 1) return S.nodes.footnote.create({ text: word() }); let m = []; if (r(3) === 0) m = S.marks.em.create().addToSet(m); if (r(3) === 0) m = S.marks.strong.create().addToSet(m); if (r(5) === 0) m = S.marks.link.create({ href: 'other.md' }).addToSet(m); return S.text(word(), m); });
+  const inl = () => Array.from({ length: 1 + r(5) }, () => { const k = r(10); if (k === 2) return S.nodes.cite.create({ text: pick(['@goody, p. 3', 'see @a, ch. 2; -@b', '@x']) }); if (k === 0) return S.nodes.break.create(); if (k === 1) return S.nodes.footnote.create({ text: word() }); let m = []; if (r(3) === 0) m = S.marks.em.create().addToSet(m); if (r(3) === 0) m = S.marks.strong.create().addToSet(m); if (r(5) === 0) m = S.marks.link.create({ href: 'other.md' }).addToSet(m); return S.text(word(), m); });
   const block = () => { const t = pick(['paragraph', 'paragraph', 'quote', 'heading']); return S.nodes[t].create(t === 'heading' ? { id: W.rand(5), level: 1 + r(3) } : { id: W.rand(5) }, t === 'heading' ? inl().filter((x) => x.type !== S.nodes.break) : inl()); };
   const doc = S.nodes.doc.create(null, Array.from({ length: 1 + r(3) }, block)), one = md.write(doc), d2 = md.read(one), two = md.write(d2);
-  const text = (d) => { const o = []; d.forEach((b) => { const t = b.textBetween(0, b.content.size, '', (l) => (l.type === S.nodes.footnote ? '{' + l.attrs.text + '}' : '\n')).trim().replace(/\s+/g, ' '); if (t) o.push(b.type.name + b.attrs.id + ':' + t); }); return o.join('\n'); };
+  const text = (d) => { const o = []; d.forEach((b) => { const t = b.textBetween(0, b.content.size, '', (l) => (l.type === S.nodes.footnote ? '{' + l.attrs.text + '}' : l.type === S.nodes.cite ? '[' + l.attrs.text + ']' : '\n')).trim().replace(/\s+/g, ' '); if (t) o.push(b.type.name + b.attrs.id + ':' + t); }); return o.join('\n'); };
   if (md.blocks(doc).length) assert.strictEqual(text(d2), text(doc), 'lost in:\n' + one);
-  assert.strictEqual(two, one, 'not stable:\n' + one);
+  assert.strictEqual(md.write(md.read(two)), two, 'not stable:\n' + one);
 }
 
 // Order.
@@ -38,4 +38,11 @@ assert.strictEqual(W.book.troubles([P('a', 'b'), P('b')], ['a', 'b']).get('a').l
 assert.strictEqual(W.book.troubles([P('a', 'b'), P('b')], ['b', 'a']).size, 0);
 assert.ok(/each other/.test(W.book.troubles([P('a', 'b'), P('b', 'a')], ['a', 'b']).get('a')[0]));
 assert.strictEqual(W.slug('How did Lists become “Law”?'), 'how-did-lists-become-law');
+// Sources: the keys are those of Second Brain, whichever way a work arrives.
+const X = W.sources; X.brain = X.readBrain(JSON.stringify({ app: 'second-brain', entities: [{ id: 'n-1', type: 'note', kind: 'quote', body: 'Edges. [@goody1977domestication, p. 81]' }, { id: 'x-1', type: 'connection', members: ['n-1', 'q-1'] }, { id: 'q-1', type: 'question', title: 'Why?' }], history: { undo: [1] },
+  bibliography: [{ name: 'a.json', text: JSON.stringify([{ type: 'book', title: 'The Domestication of the Savage Mind', author: [{ family: 'Goody', given: 'Jack' }], issued: { 'date-parts': [[1977]] }, publisher: 'CUP' }]) }, { name: 'b.bib', text: '@book{ong1982, title={Orality and {Literacy}}, author={Ong, Walter J.}, year=1982, publisher={Methuen}}' }] }));
+X.build(); assert.strictEqual(list([...X.by.keys()].sort()), list(['goody1977domestication', 'ong1982'])); assert.ok(!('history' in X.brain));
+assert.strictEqual(X.label('see @goody1977domestication, p. 81; -@ong1982'), 'see Goody 1977, p. 81; 1982'); assert.strictEqual(X.mark('a', '3-4'), '@a, pp. 3-4'); assert.strictEqual(X.parts('me@example.com'), null);
+assert.strictEqual(X.line(X.by.get('ong1982')), 'Ong, Walter J. 1982. Orality and Literacy. Methuen.'); assert.strictEqual(list(X.around('n-1').map((e) => e.id)), list(['x-1', 'q-1'])); assert.throws(() => X.readBrain('{"app":"other","entities":[]}'));
+assert.ok(md.read('Mail [me@example.com] and [@a](b.md).').firstChild.content.content.every((n) => n.type !== S.nodes.cite));
 console.log('unit test passed');

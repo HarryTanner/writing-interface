@@ -3,6 +3,8 @@
      book.json          title, order, and where things stand on the map
      margin/<id>.json   comments and to-do items of a page
      history/<id>.jsonl every change to it, in order
+     bibliography/      references: Zotero's export, or any other file
+     sources/           a copy of what was read from Second Brain
      bin/, conflicts/   pages thrown away; versions set aside
    Cloud: replace this one file. */
 (function (W) {
@@ -74,4 +76,6 @@
   });
   S.remember = (v) => idb('readwrite', (s) => s.put(v, 'last')).catch(() => {});
   S.recall = () => idb('readonly', (s) => s.get('last')).catch(() => null);
+  S.keep = (key, v) => idb('readwrite', (s) => (v ? s.put(v, key) : s.delete(key))).catch(() => {});
+  S.kept = (key) => idb('readonly', (s) => s.get(key)).catch(() => null);
 })(window.W);
