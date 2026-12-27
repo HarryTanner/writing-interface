@@ -27,7 +27,7 @@ author: "ai:claude"
 Always? What of tally sticks and counting songs?
 \`\`\`
 
-- In the text, \`$…$\` and \`$$…$$\` are equations in TeX, and \`[words]{size=14}\` only says how words look: do not remark on the marks themselves, and leave equations out of \`about\`.
+- In the text, \`$…$\` and \`$$…$$\` are equations in TeX, and \`[words]{size=14}\` or \`[words]{.underline}\` only says how words look: do not remark on the marks themselves, and leave equations out of \`about\`.
 - \`page\` is copied from the top of \`page.md\`. \`at\` is the code in square brackets at the start of the paragraph.
 - \`about\`: a few words copied **exactly** from that paragraph, without asterisks or footnotes. They are underlined.
 - \`author\`: your own name, such as \`"ai:claude"\` or \`"ai:gpt"\`.

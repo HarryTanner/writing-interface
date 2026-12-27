@@ -7,7 +7,7 @@ A typewriter for a book. One page at a time, and a map on which the book comes t
 No install, no build, no server.
 
 1. Download this repository and open `index.html` in **Chrome or Edge** on a computer.
-2. Choose **Open or create a book folder** and pick an empty folder. Everything you write is kept there, as plain files.
+2. Press **Build a book**, name it, and choose a folder to keep your books in, such as `Books` in Documents (the browser does not allow Documents itself). The book gets its own folder there, and everything you write is kept in it, as plain files.
 3. Give the first page a name and type.
 
 It works offline. The one thing it does online is look on GitHub for a newer version of itself; nothing of yours is sent.
@@ -17,6 +17,7 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 - The line you type on stays where it is and the paper moves. The keys can be heard, with a bell near the margin: **Sound** turns that off.
 - `# `, `## `, `### ` or `> ` at the start of a line makes a heading or a quotation. Headings are listed under the page in the outline.
 - `[[` (or `Ctrl+K`) links to a page, a heading, one paragraph, or a web address. The link holds when the text changes.
+- `Ctrl+B` makes selected words bold, `Ctrl+I` italic and `Ctrl+U` underlined; the same keys undo it. With nothing selected, they apply to what you type next. In a footnote they put the marks in for you: `**bold**`, `*italic*`, `[underlined]{.underline}`.
 - `Ctrl+Alt+F` adds a footnote. Type it at the foot of the page; `Enter` takes you back.
 - `Ctrl+Shift+Enter` adds something to the page's to-do list.
 - `[@` (or `Ctrl+Alt+C`) cites a source: type `goody, 81` to find the work and give the page.
@@ -26,6 +27,17 @@ It works offline. The one thing it does online is look on GitHub for a newer ver
 - **Export → Print this page** prints it, or saves it as a PDF, with the notes and references at the end.
 
 On a Mac, use `⌘` for `Ctrl` and `⌥` for `Alt`.
+
+## Your books
+
+**Books** in the top bar lists the books you have opened. Press **Open** to move to another; you return to the page you were on.
+
+- **+ Build a book** starts a new one. **Open a book from a folder…** adds one that is on this computer already; choose a folder that holds several, and all of them are listed.
+- **Delete** moves a book to *Deleted* at the foot of the list. Its files are not touched, and **Put back** returns it.
+- **Delete for good…**, under *Deleted*, removes its files from this computer once you type its name. This cannot be undone. Other files that you put in its folder stay.
+- **Take off the list** only forgets the book here; its files stay.
+
+The list is kept in this browser. In another browser, open the folder once.
 
 ## My thought process
 
@@ -158,7 +170,7 @@ All reading and writing goes through `js/store.js`, so a cloud back end replaces
 
 ## Development
 
-No dependencies, except Playwright for six of the tests. None uses the network.
+No dependencies, except Playwright for seven of the tests. None uses the network.
 
 ```bash
 node tests/unit.js
@@ -186,6 +198,10 @@ node tests/share.js
 
 ```bash
 node tests/thoughts.js
+```
+
+```bash
+node tests/books.js
 ```
 
 `vendor/prosemirror.js` is [ProseMirror](https://prosemirror.net) (MIT) in one file. To rebuild it, run `npm install && npm run build` in `tools/vendor`.

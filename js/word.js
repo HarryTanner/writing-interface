@@ -66,7 +66,7 @@
     const inline = (block, note) => {
       let out = '';
       block.forEach((n) => {
-        if (n.type === N.break) { out += '<w:r><w:br/></w:r>'; return; } const t = M.type.isInSet(n.marks), f = t ? [t.attrs.font ? '<w:rFonts ' + ['ascii', 'hAnsi', 'eastAsia', 'cs'].map((k) => 'w:' + k + '="' + named(t.attrs.font) + '"').join(' ') + '/>' : '', t.attrs.size ? S(t.attrs.size * 2) : ''] : ['', ''];
+        if (n.type === N.break) { out += '<w:r><w:br/></w:r>'; return; } const t = M.type.isInSet(n.marks), under = M.underline.isInSet(n.marks) ? '<w:u w:val="single"/>' : '', f = t ? [t.attrs.font ? '<w:rFonts ' + ['ascii', 'hAnsi', 'eastAsia', 'cs'].map((k) => 'w:' + k + '="' + named(t.attrs.font) + '"').join(' ') + '/>' : '', (t.attrs.size ? S(t.attrs.size * 2) : '') + under] : ['', under];
         if (n.type === N.cite) { out += cite(n.attrs.text, note, f); return; } if (n.type === N.math) { out += W.math.word(n.attrs.tex, n.attrs.block); return; }
         if (n.type === N.footnote) { if (note) return; const i = notes.push('') ; notes[i - 1] = '<w:footnote w:id="' + i + '">' + p('FootnoteText', '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>' + run(' ') + md.read(n.attrs.text).content.content.map((b) => inline(b, i)).join(run(' '))) + '</w:footnote>'; out += '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="' + i + '"/></w:r>'; return; }
         const l = M.link.isInSet(n.marks), a = l && anchor(l.attrs.href), web = l && a === null && /^(https?:|mailto:|zotero:)/i.test(l.attrs.href), r = run(n.text, (a || web ? '<w:rStyle w:val="Hyperlink"/>' : '') + f[0] + (M.strong.isInSet(n.marks) ? B : '') + (M.em.isInSet(n.marks) ? '<w:i/>' : '') + f[1]);

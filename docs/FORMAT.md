@@ -36,7 +36,7 @@ Few people were.^[See [@goody1977, p. 81].] Compare [Lists](lists-before-writing
 - Footnotes stand in the text, `^[like this]`. `[^1]` with a definition is also read. `*italic*`, `**bold**`, `> quotation`; `\` at the end of a line breaks it.
 - `[@key, p. 42]`, `[see @key; -@other]`: citations, as pandoc and Zotero write them. The key is Better BibTeX's, or else author, year and first word, as in Second Brain.
 - `$x^2$` is an equation in TeX, `$$x^2$$` one on a line of its own. As in pandoc, a dollar before a space, or a closing one before a digit, is money; `\$` always is.
-- `[words]{font="Georgia" size=14}`: another typeface or size, in points, as pandoc's spans.
+- `[words]{font="Georgia" size=14}`: another typeface or size, in points, as pandoc's spans. `[words]{.underline}`: underlined; the two go together as `{.underline size=14}`.
 - Lists, tables and code are kept as text, not laid out.
 
 ## The history

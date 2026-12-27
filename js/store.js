@@ -77,5 +77,8 @@
   S.remember = (v) => idb('readwrite', (s) => s.put(v, 'last')).catch(() => {});
   S.recall = () => idb('readonly', (s) => s.get('last')).catch(() => null);
   S.keep = (key, v) => idb('readwrite', (s) => (v ? s.put(v, key) : s.delete(key))).catch(() => {});
+  /* The books you have opened, newest first: [{ id, h (the folder), browser, title, pages, words, opened, gone }]. */
+  S.shelf = async () => (await S.kept('books')) || [];
+  S.shelve = (fn) => idb('readwrite', (s) => { const q = s.get('books'); q.onsuccess = () => { try { s.put(fn(q.result || []), 'books'); } catch (e) { console.info('books', e.message); } }; return q; }).catch(() => {});
   S.kept = (key) => idb('readonly', (s) => s.get(key)).catch(() => null);
 })(window.W);

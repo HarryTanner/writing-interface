@@ -33,7 +33,7 @@
     if (A.page !== p) {
       if (A.page) { if (W.ai.on) await W.ai.set(null); await A.keep(); }
       await S.turn(() => W.history.open(id)); const items = (await S.turn(() => W.margin.read(id))) || [], think = (await S.turn(() => W.thoughts.read(id))) || [];
-      A.page = p; E.load(p); $('#title').value = p.title; W.margin.open(id, items); W.thoughts.load(id, think); try { localStorage.setItem('writing-interface-page', id); } catch (e) { /* no matter */ }
+      A.page = p; E.load(p); $('#title').value = p.title; W.margin.open(id, items); W.thoughts.load(id, think); try { localStorage.setItem('writing-interface-page', id); localStorage.setItem('writing-interface-page-' + book.id, id); } catch (e) { /* no matter */ }
       A.log(); if (dirty.has(id)) A.save();                                  // what it was before the first change
     }
     show('page'); $('#desk').scrollTop = 0; chrome(); outline(); count(); E.onMove(); if (block) E.goTo(block);
@@ -212,24 +212,23 @@
     setTimeout(follow, 2500);
   }
 
-  async function begin(root, kind) {
+  A.begin = async (root, kind) => {
     S.open(root, kind); let got; try { got = await S.load(); } catch (e) { return W.toast('This folder cannot be opened: ' + e.message); }
     if (kind === 'folder') S.remember(root); A.pages = new Map(got.pages.map((p) => [p.id, p])); used = got.used; const b = got.book || {};
     book.id = typeof b.id === 'string' ? b.id : W.rand(8); if (!b.id) saveBook(); book.title = typeof b.title === 'string' ? b.title : ''; book.order = Array.isArray(b.order) ? b.order : []; book.places = b.places && typeof b.places === 'object' ? b.places : {}; book.view = b.view && Number.isFinite(b.view.k) ? b.view : null;
     W.face.use(b); $('#welcome').hidden = true; $('#app').hidden = false; W.ai.wipe();                    // a copy left when the window was closed
     await W.sources.open();
-    let last = null; try { last = localStorage.getItem('writing-interface-page'); } catch (e) { /* none */ }
+    let last = null; try { last = localStorage.getItem('writing-interface-page-' + book.id) || localStorage.getItem('writing-interface-page'); } catch (e) { /* none */ }
     const open = A.pages.has(last) && A.pages.get(last).type === 'page' ? last : listed()[0];
     if (open) await A.open(open); else { show('map'); if (!A.pages.size) A.newPage(); } if (kind === 'browser' && navigator.storage.persist) navigator.storage.persist();
-    await W.timer.open(); A.ready = true; setTimeout(follow, 2500);
-  }
+    await W.timer.open(); A.ready = true; W.books.note(); setTimeout(follow, 2500);
+  };
 
   E.start($('#text')); W.update.start();
   $('#go-page').onclick = () => A.page && show('page'); $('#go-map').onclick = () => { if (logTimer) A.log(); show('map'); };
   $('#ai').onclick = A.toggleAI; $('#sound').onclick = () => { W.type.setSound(!W.type.sound); chrome(); if (W.type.sound) W.type.play('key'); }; $('#show-book').onclick = () => side0('no-book'); $('#show-margin').onclick = () => side0('no-margin'); $('#export').onclick = (e) => { const r = e.target.getBoundingClientRect(), page = A.view === 'page' && A.page; W.menu(r.left, r.bottom + 6, '', [['The whole book, for Word', () => A.word()], page && ['This page, for Word', () => A.word(page)], page && ['Print this page, or save as PDF', () => print()]]); };
   $('#type').onmousedown = (e) => e.preventDefault(); $('#type').onclick = (e) => { const r = e.target.getBoundingClientRect(); W.face.menu(r.left, r.bottom + 6); };
   $('#share').onclick = (e) => { const r = e.target.getBoundingClientRect(); W.menu(r.left, r.bottom + 6, '', [['A reading copy to send…', A.reading], ['Bring in a reader’s comments…', A.bringComments]]); };
-  $('#book-name').onclick = async () => { const t = await W.ask('What is the book called?', { value: book.title || S.name }); if (t) { book.title = t; saveBook(); chrome(); } };
   for (const b of document.querySelectorAll('[data-do]')) { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => E.commands[b.dataset.do](); if (b.dataset.key) b.title += ' (' + E.keyName(b.dataset.key) + ')'; }
   const title = $('#title'); title.oninput = () => { if (!A.page) return; A.page.title = title.value.trim() || 'Untitled'; A.touch(A.page); outline(); chrome(); W.ai.changed(); };
   title.onkeydown = (e) => { W.type.heard(e); if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); E.view.focus(); E.view.dispatch(E.view.state.tr.setSelection(PM.TextSelection.atStart(E.doc()))); } };
@@ -238,12 +237,5 @@
   addEventListener('beforeunload', (e) => { if (dirty.size || W.thoughts.dirty) { A.keep(); e.preventDefault(); } }); document.addEventListener('visibilitychange', () => { if (document.hidden && A.page) { W.thoughts.keep(); if (logTimer) A.log(); if (dirty.size) A.save(); } });
   if (innerWidth < 1000) document.body.classList.add('no-book', 'no-margin');
 
-  (async () => {
-    const last = S.canPick() && (await S.recall()), again = $('#w-again');
-    if (last) { again.hidden = false; again.textContent = 'Go on with “' + last.name + '”'; again.onclick = async () => { if ((await last.requestPermission({ mode: 'readwrite' })) === 'granted') begin(last, 'folder'); }; again.classList.add('main'); $('#w-folder').classList.remove('main'); }
-    $('#w-folder').disabled = !S.canPick(); $('#w-browser').hidden = location.protocol === 'file:';   // browsers give a page opened as a file no storage of its own
-    $('#w-note').hidden = S.canPick();
-    $('#w-folder').onclick = async () => { let d; try { d = await S.pick(); } catch (e) { if (e.name !== 'AbortError') W.toast(e.message); return; } begin(d, 'folder'); };
-    $('#w-browser').onclick = async () => { try { begin(await S.browser(), 'browser'); } catch (e) { W.toast('This browser cannot store a book for a page opened this way: ' + e.message); } };
-  })();
+  W.books.start(true);
 })(window.W);

@@ -60,8 +60,9 @@ window.W = window.W || {};
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
     document.body.append(d); d.showModal(); look();
   });
+  W.fileName = (name) => name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/^\.+|[. ]+$/g, '') || 'Book';
   /* A file for the downloads. */
-  W.save = (blob, name, ending) => { const a = W.h('a', { href: URL.createObjectURL(blob), download: (name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Book') + ending }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  W.save = (blob, name, ending) => { const a = W.h('a', { href: URL.createObjectURL(blob), download: W.fileName(name) + ending }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   /* A few buttons beside the pointer. */
   W.menu = (x, y, title, items) => {
     W.closeMenu(); const el = W.h('div', { id: 'menu', role: 'menu' }, title && W.h('p', null, title), items.filter(Boolean).map((i) => (i.nodeType ? i : ((label, fn) => W.h('button', { role: 'menuitem', onclick: () => { W.closeMenu(); fn(); } }, label))(...i))));

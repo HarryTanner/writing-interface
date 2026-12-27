@@ -1,0 +1,37 @@
+// Building a book, moving between books, deleting one: node tests/books.js [screenshot-dir]
+const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs'), path = require('path'), os = require('os'), disk = require('./disk.js');
+const root = path.join(__dirname, '..'), shots = process.argv[2];
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'writing-books-')), at = (...p) => path.join(dir, ...p), put = (p, t) => { fs.mkdirSync(path.dirname(at(p)), { recursive: true }); fs.writeFileSync(at(p), t); }; fs.mkdirSync(at('Books')); let pick = at('Books');
+  const browser = await chromium.launch(), errors = [], page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 })).newPage(); page.setDefaultTimeout(6000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); await page.route(/^https?:/, (r) => r.fulfill({ body: '', headers: { 'access-control-allow-origin': '*' } }));
+  await disk(page, () => pick); await page.goto('file://' + path.join(root, 'index.html'));
+  const shot = async (n) => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png') }); }, ready = (t) => page.waitForFunction((t) => window.W && W.app && W.app.ready && W.book.title === t, t), ask = async (t) => { await page.fill('dialog:last-of-type input', t); await page.keyboard.press('Enter'); }, said = (re) => page.waitForFunction((s) => new RegExp(s).test((document.querySelector('.books [role=status]') || {}).textContent), re.source);
+  const row = (t) => page.locator('.books li', { has: page.locator('b', { hasText: new RegExp('^' + t + '$') }) }), books = async () => { await page.click('#books'); await page.waitForSelector('.books'); }, titles = () => page.$$eval('.books > .shelf b', (l) => l.map((e) => e.textContent));
+
+  // The first book, from the first window; its folder is named after it.
+  await page.waitForSelector('#w-build.main'); assert.ok(await page.isHidden('#w-books')); await page.click('#w-build'); await shot('build'); await ask('Lists: a history'); await ready('Lists: a history'); assert.deepStrictEqual(fs.readdirSync(at('Books')), ['Lists a history']);
+  await ask('First page'); await page.waitForFunction(() => W.app.page); await page.click('#text'); await page.keyboard.type('Words of the first book.');
+  // A second, from the bar: the last words of the first are saved on the way out.
+  await books(); await page.click('.books >> text=+ Build a book'); await ask('Law'); await ready('Law'); assert.match(fs.readFileSync(at('Books/Lists a history/pages/first-page.md'), 'utf8'), /Words of the first book\./); await ask('Second page'); await page.waitForFunction(() => W.app.page); assert.deepStrictEqual(await page.evaluate(() => [...W.app.pages.keys()]), ['second-page']);
+  // The same name again gets a folder of its own; a book cannot be built inside a book.
+  await books(); pick = at('Books/Law'); await page.click('.books >> text=+ Build a book'); await ask('Inside'); await said(/is a book itself/); pick = at('Books'); await page.click('.books >> text=+ Build a book'); await ask('Law'); await page.waitForFunction(() => window.W && W.store && W.store.root && W.store.root.name === 'Law 2' && W.app.ready); await page.keyboard.press('Escape');
+  // Back to the first, on its page.
+  await books(); assert.deepStrictEqual(await titles(), ['Law', 'Law', 'Lists: a history']); await shot('books'); await row('Lists: a history').getByText('Open', { exact: true }).click(); await ready('Lists: a history'); await page.waitForFunction(() => W.app.page && W.app.page.id === 'first-page'); assert.match(await page.innerText('#text'), /first book/);
+  await books(); assert.match(await row('Lists: a history').innerText(), /1 page, 5 words[\s\S]*Open now/); await row('Lists: a history').getByText('Rename…').click(); await ask('Lists'); await page.waitForFunction(() => /^Lists$/m.test(document.querySelector('.books .shelf b').textContent));
+
+  // Deleted, it can be put back: no file is touched. The book that is open can be deleted too.
+  const second = row('Law').filter({ hasText: '“Law 2”' }); await second.getByText('Delete', { exact: true }).click(); await said(/You can put it back/); await page.click('.books summary'); await second.getByText('Put back').click(); await said(/is back/); assert.strictEqual((await titles()).length, 3);
+  const files = () => fs.readdirSync(at('Books/Lists a history'), { recursive: true }).sort(); await row('Lists').getByText('Delete', { exact: true }).click(); await page.waitForSelector('#welcome:visible'); await said(/“Lists” is deleted/); assert.ok(files().includes('pages/first-page.md')); assert.deepStrictEqual(await titles(), ['Law', 'Law']); assert.ok(!/Lists/.test(await page.textContent('#w-again')));
+  // For good: only with its name, and only what the app made.
+  put('Books/Lists a history/my own.txt', 'mine'); put('Books/Lists a history/pages/photo.jpg', 'mine'); put('Books/Lists a history/bibliography/own.bib', 'mine'); put('Books/Lists a history/ai/CLAUDE.md', 'x'); put('Books/Lists a history/ai/.claude/settings.json', '{}'); put('Books/Lists a history/bin/old.md', 'x'); await shot('deleted');
+  await row('Lists').getByText('Delete for good…').click(); await ask('Law'); await said(/not its name/); assert.ok(files().includes('book.json')); await row('Lists').getByText('Delete for good…').click(); await shot('for-good'); await page.keyboard.press('Escape'); assert.ok(files().includes('book.json'));
+  await row('Lists').getByText('Delete for good…').click(); await ask('lists'); await said(/deleted for good\. The folder “Lists a history” holds other files/); assert.deepStrictEqual(files(), ['bibliography', 'bibliography/own.bib', 'my own.txt', 'pages', 'pages/photo.jpg']); assert.strictEqual(await row('Lists').count(), 0);
+  await second.getByText('Delete', { exact: true }).click(); await second.getByText('Delete for good…').click(); await ask('Law'); await said(/deleted for good\.$/); assert.ok(!fs.existsSync(at('Books/Law 2')) && fs.existsSync(at('Books/Law/pages/second-page.md')), 'the other of the same name is untouched');
+
+  // A folder with books in it lists them; one that was moved says so.
+  put('Books/Third/book.json', JSON.stringify({ id: 'third123', title: 'Third' })); await page.click('.books >> text=Open a book from a folder…'); await said(/2 books found in “Books”/); assert.deepStrictEqual((await titles()).sort(), ['Law', 'Third']); fs.renameSync(at('Books/Third'), at('Books/Moved')); await row('Third').getByText('Open', { exact: true }).click(); await said(/is not where it was/); assert.ok(!fs.existsSync(at('Books/Third')));
+  await page.click('.books >> text=Close'); await page.click('#w-books'); await row('Law').getByText('Open', { exact: true }).click(); await ready('Law'); assert.strictEqual(await page.locator('dialog').count(), 0);
+  // After a closed window: go on with the last.
+  await page.reload(); await page.waitForSelector('#w-again:visible'); assert.strictEqual(await page.innerText('#w-again'), 'Go on with “Law”'); await shot('welcome'); await page.click('#w-again'); await ready('Law');
+  assert.deepStrictEqual(errors, []); await browser.close(); fs.rmSync(dir, { recursive: true }); console.log('books test passed');
+})().catch((e) => { console.error(e); process.exit(1); });

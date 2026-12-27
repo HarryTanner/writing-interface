@@ -3,7 +3,7 @@
    files, and if one that matters cannot be written the old ones are put back. */
 (function (W) {
   const U = (W.update = { seen: null }), { h, $ } = W, REPO = 'HarryTanner/writing-interface', RAW = 'https://raw.githubusercontent.com/' + REPO + '/', API = 'https://api.github.com/repos/' + REPO, APP = '<title>Writing Interface</title>', KEY = 'writing-interface-updated';
-  const YOURS = /^(pages|margin|history|bin|conflicts|ai|bibliography|sources|book\.json|\.git)(\/|$)/i, NEEDED = /^(index\.html$|js\/|css\/|vendor\/)/;
+  const YOURS = /^(pages|margin|thoughts|history|bin|conflicts|ai|bibliography|sources|book\.json|later\.json|\.git)(\/|$)/i, NEEDED = /^(index\.html$|js\/|css\/|vendor\/)/;
   U.ZIP = 'https://github.com/' + REPO + '/archive/refs/heads/main.zip';
   U.parse = (text) => { const n = /^\s*number: (\d+),/m.exec(text), s = /^\s*news: '((?:[^'\\]|\\.)*)'/m.exec(text); return n ? { number: +n[1], news: s ? s[1].replace(/\\(.)/g, '$1') : '' } : null; };
 

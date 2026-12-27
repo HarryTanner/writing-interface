@@ -79,7 +79,7 @@
   const plainAtStart = (state, dispatch) => { const { $from, empty } = state.selection, b = $from.parent; if (!empty || $from.parentOffset || b.type === N.paragraph) return false; if (dispatch) dispatch(state.tr.setBlockType($from.pos, $from.pos, N.paragraph, { id: b.attrs.id })); return true; };
 
   E.commands = {
-    heading: () => run((s, d) => heading(1)(s, d))(), sub: () => run((s, d) => heading(2)(s, d))(), quote: run(quote), em: run(PM.toggleMark(M.em)), strong: run(PM.toggleMark(M.strong)),
+    heading: () => run((s, d) => heading(1)(s, d))(), sub: () => run((s, d) => heading(2)(s, d))(), quote: run(quote), em: run(PM.toggleMark(M.em)), strong: run(PM.toggleMark(M.strong)), underline: run(PM.toggleMark(M.underline)),
     math: async () => { const s = E.view.state.selection, words = s.empty ? '' : E.doc().textBetween(s.from, s.to, ' '); const e = await W.math.ask({ tex: words }); if (e && e !== 'remove') E.view.dispatch(E.view.state.tr.replaceSelectionWith(N.math.create(e), true)); E.view.focus(); },
     footnote: () => { const s = E.view.state, at = s.selection.to; E.view.dispatch(s.tr.insert(at, N.footnote.create()).setMeta('note', true)); let n = 0; E.view.state.doc.nodesBetween(0, at, (x) => { if (x.type === N.footnote) n++; }); notes(); const box = W.$('#footnotes').querySelectorAll('textarea')[n]; if (box) box.focus(); },
     cite: async () => { const box = E.inNote(), text = await W.app.pickSource(); if (text) E.cite(text, box); else if (!box) E.view.focus(); },
@@ -91,7 +91,7 @@
     },
   };
   const C = E.commands, keys = {
-    'Mod-z': PM.undo, 'Mod-Shift-z': PM.redo, 'Mod-y': PM.redo, 'Mod-i': PM.toggleMark(M.em), 'Mod-b': PM.toggleMark(M.strong), 'Mod-Alt-1': heading(1), 'Mod-Alt-2': heading(2), 'Mod-Alt-3': heading(3), 'Mod-Alt-0': PM.setBlockType(N.paragraph),
+    'Mod-z': PM.undo, 'Mod-Shift-z': PM.redo, 'Mod-y': PM.redo, 'Mod-i': PM.toggleMark(M.em), 'Mod-b': PM.toggleMark(M.strong), 'Mod-u': PM.toggleMark(M.underline), 'Mod-Alt-1': heading(1), 'Mod-Alt-2': heading(2), 'Mod-Alt-3': heading(3), 'Mod-Alt-0': PM.setBlockType(N.paragraph),
     'Mod-Alt-q': quote, 'Mod-Alt-f': () => { C.footnote(); return true; }, 'Mod-Alt-t': () => { W.thoughts.add(); return true; }, 'Mod-Alt-m': () => { C.math(); return true; }, 'Mod-Alt-c': () => { C.cite(); return true; }, 'Mod-k': () => { C.link(); return true; }, 'Mod-Shift-Enter': () => { W.margin.newTodo(); return true; }, 'Shift-Enter': hardBreak, Enter: enter, Backspace: plainAtStart,
   };
   const rule = (re, type, attrs) => PM.textblockTypeInputRule(re, type, attrs), keep = (more) => () => ({ id: E.view.state.selection.$from.parent.attrs.id, ...more });
@@ -136,6 +136,14 @@
   const name = (dom) => { const t = dom.dataset.cite, no = W.sources.unknown(t); dom.textContent = '(' + W.sources.label(t) + ')'; dom.classList.toggle('unknown', no); dom.title = no ? 'Not in your bibliography: ' + t : (W.sources.parts(t) || []).map((c) => W.sources.line(W.sources.by.get(c.key))).join('\n'); };
   E.recite = () => { E.view.dom.querySelectorAll('.cite').forEach(name); notes(); };
   /* The footnote being typed in, and where in it. */
+  /* Bold, italic and underlined in a footnote, which is typed as plain Markdown: the same keys put the marks round the words, or take them away. */
+  const dress = (e) => {
+    const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !['b', 'i', 'u'].includes(k)) return; e.preventDefault();
+    const t = e.target, v = t.value; let a = t.selectionStart, b = t.selectionEnd; while (a < b && /\s/.test(v[a])) a++; while (b > a && /\s/.test(v[b - 1])) b--;
+    const before = v.slice(0, a), after = v.slice(b), stars = Math.min(/\**$/.exec(before)[0].length, /^\**/.exec(after)[0].length), [open, close] = k === 'u' ? ['[', ']{.underline}'] : k === 'b' ? ['**', '**'] : ['*', '*'];
+    const on = k === 'u' ? before.endsWith(open) && after.startsWith(close) : k === 'b' ? stars > 1 : stars % 2 === 1, words = v.slice(a, b), from = on ? a - open.length : a;
+    t.setSelectionRange(from, on ? b + close.length : b); const put = on ? words : open + words + close; document.execCommand(put ? 'insertText' : 'delete', false, put); const s = on ? from : a + open.length; t.setSelectionRange(s, s + words.length);
+  };
   E.inNote = () => { const t = document.activeElement; return t && t.matches && t.matches('#footnotes textarea') ? { t, a: t.selectionStart, b: t.selectionEnd } : null; };
   const splice = (o, text) => { o.t.focus(); o.t.setRangeText(text, o.a, o.b, 'end'); o.t.dispatchEvent(new Event('input')); };
   E.cite = (text, box = E.inNote()) => { if (box) return splice(box, '[' + text + ']'); const s = E.view.state; E.view.dispatch(s.tr.replaceWith(s.selection.to, s.selection.to, N.cite.create({ text }))); E.view.focus(); };
@@ -165,7 +173,7 @@
     const box = W.$('#footnotes'), list = all(); box.hidden = !list.length;
     while (box.children.length > list.length) box.lastChild.remove();
     while (box.children.length < list.length) {
-      const i = box.children.length, t = W.h('textarea', { rows: 1, spellcheck: true, 'aria-label': 'Footnote ' + (i + 1), placeholder: 'Footnote' });
+      const i = box.children.length, t = W.h('textarea', { rows: 1, spellcheck: true, 'aria-label': 'Footnote ' + (i + 1), placeholder: 'Footnote' }); t.addEventListener('keydown', dress);
       t.addEventListener('input', async (e) => { if (e.data === '@' && t.value[t.selectionStart - 2] === '[') { const b = t.selectionStart, text = await W.app.pickSource(); if (text) splice({ t, a: b - 2, b }, '[' + text + ']'); else t.focus(); } });
       t.addEventListener('input', () => { const n = all()[i]; if (n) E.view.dispatch(E.view.state.tr.setNodeMarkup(n.pos, null, { text: t.value.replace(/\n/g, ' ') }).setMeta('note', true)); fit(t); shown(t); refs(); });
       t.addEventListener('keydown', (e) => { W.type.heard(e); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); const n = all()[i]; if (n) { E.view.focus(); E.view.dispatch(E.view.state.tr.setSelection(TextSelection.create(E.view.state.doc, n.pos + 1))); } } });

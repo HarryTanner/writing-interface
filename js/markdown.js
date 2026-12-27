@@ -4,10 +4,10 @@
    equations as $TeX$ or $$TeX$$, and words in another typeface or size as [words]{font="Georgia" size=14}, as pandoc has them. */
 (function (W) {
   const id = { id: { default: null } }, dom = (el) => ({ id: el.getAttribute('data-id') || null });
-  /* Another typeface or size: font="Georgia" size=14, or null if it says nothing we know. */
+  /* Another typeface or size, or a line under it: .underline font="Georgia" size=14, or null if it says nothing we know. */
   const okFont = (f) => (/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,60}$/u.test(f || '') ? f.trim() : null), okSize = (n) => (+n >= 6 && +n <= 96 ? Math.round(+n * 2) / 2 : null);
-  const face = (s) => { const font = okFont((/(?:^|\s)font="([^"]*)"/.exec(s || '') || [])[1]), size = okSize((/(?:^|\s)size="?([\d.]+)/.exec(s || '') || [])[1]); return font || size ? { font, size } : null; };
-  const faced = (a) => [a.font && 'font="' + a.font + '"', a.size && 'size=' + a.size].filter(Boolean).join(' ');
+  const face = (s) => { const font = okFont((/(?:^|\s)font="([^"]*)"/.exec(s || '') || [])[1]), size = okSize((/(?:^|\s)size="?([\d.]+)/.exec(s || '') || [])[1]); const line = /(?:^|\s)\.(?:underline|ul)(?=\s|$)/.test(s || ''); return font || size || line ? { font, size, line } : null; };
+  const faced = (a, line) => [line && '.underline', a && a.font && 'font="' + a.font + '"', a && a.size && 'size=' + a.size].filter(Boolean).join(' ');
   W.fontStack = (f) => (f && f !== 'Courier Prime' ? '"' + f + '", ' : '') + '"Courier Prime", Courier, monospace';
   const schema = new PM.Schema({
     nodes: {
@@ -24,6 +24,7 @@
     marks: {
       type: { attrs: { font: { default: null }, size: { default: null } }, parseDOM: [{ tag: 'span[data-type]', getAttrs: (el) => face(el.getAttribute('data-type')) || false }], toDOM: (m) => ['span', { 'data-type': faced(m.attrs), style: (m.attrs.font ? 'font-family:' + W.fontStack(m.attrs.font) + ';' : '') + (m.attrs.size ? 'font-size:calc(var(--pt)*' + m.attrs.size + ');' : '') }, 0] },
       link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href]', getAttrs: (el) => ({ href: el.getAttribute('href') }) }], toDOM: (m) => ['a', { href: m.attrs.href, title: m.attrs.href }, 0] },
+      underline: { parseDOM: [{ tag: 'u' }], toDOM: () => ['u', 0] },
       strong: { parseDOM: [{ tag: 'strong' }, { tag: 'b' }, { style: 'font-weight=bold' }], toDOM: () => ['strong', 0] },
       em: { parseDOM: [{ tag: 'em' }, { tag: 'i' }, { style: 'font-style=italic' }], toDOM: () => ['em', 0] },
     },
@@ -38,7 +39,7 @@
     const items = [], add = (t, em, strong, link, type) => { if (!t) return; const p = items[items.length - 1]; if (p && !p.raw && p.em === em && p.strong === strong && p.link === link && p.type === type) p.t += t; else items.push({ t, em, strong, link, type }); };
     block.forEach((n) => {
       if (n.type === N.break) return items.push({ raw: '\\\n' });
-      const f = M.type.isInSet(n.marks), type = (f && faced(f.attrs)) || null;
+      const f = M.type.isInSet(n.marks), type = faced(f && f.attrs, M.underline.isInSet(n.marks)) || null;
       if (n.type === N.footnote) return items.push({ raw: note(n.attrs.text), type });
       if (n.type === N.cite) return items.push({ raw: '[' + n.attrs.text + ']', cite: true, type });
       if (n.type === N.math) return items.push({ raw: (n.attrs.block ? '$$' : '$') + n.attrs.tex + (n.attrs.block ? '$$' : '$'), math: !n.attrs.block, type });
@@ -76,7 +77,7 @@
 
   /* ---- reading ---- */
   const LIST = /^\s*([-+*]|\d+[.)])\s/;
-  const typed = (marks) => marks.filter((k) => k.type === M.type);
+  const typed = (marks) => marks.filter((k) => k.type === M.type || k.type === M.underline), dressed = (f, m) => { if (f && (f.font || f.size)) m = M.type.create({ font: f.font, size: f.size }).addToSet(m); return f && f.line ? M.underline.create().addToSet(m) : m; };
   function inline(src, notes, outer = [], literal = false) {
     const out = []; let buf = '', em = false, strong = false, i = 0;
     const marks = () => { let m = outer; if (em) m = M.em.create().addToSet(m); if (strong) m = M.strong.create().addToSet(m); return m; };
@@ -93,7 +94,7 @@
       }
       let m;
       if (c === '$' && (m = equation(src, i))) { flush(); out.push(N.math.create({ tex: m.tex, block: m.block }, null, typed(outer))); i = m.end; continue; }
-      if (c === '[' && src.includes(']{', i) && (m = span(src, i))) { flush(); out.push(...inline(m.inner, notes, m.face ? M.type.create(m.face).addToSet(marks()) : marks())); i = m.end; continue; }
+      if (c === '[' && src.includes(']{', i) && (m = span(src, i))) { flush(); out.push(...inline(m.inner, notes, dressed(m.face, marks()))); i = m.end; continue; }
       if (c === '[' && (m = /^\[([^\[\]\\*]{2,400})\](?!\()/.exec(rest)) && md.isCite(m[1])) { flush(); out.push(N.cite.create({ text: m[1].replace(/\s+/g, ' ').trim() }, null, typed(outer))); i += m[0].length; continue; }
       if (c === '[' && (m = /^\[\^([^\]\s]+)\]/.exec(rest)) && notes.has(m[1])) { flush(); out.push(N.footnote.create({ text: notes.get(m[1]) }, null, typed(outer))); i += m[0].length; continue; }
       if (c === '[' && (m = /^\[((?:\\[\s\S]|[^\[\]\\])*)\]\(([^()\s]+)\)/.exec(rest)) && m[1]) { flush(); out.push(...inline(m[1], notes, M.link.create({ href: m[2] }).addToSet(marks()))); i += m[0].length; continue; }
@@ -136,7 +137,7 @@
   md.parseInline = (text) => inline(text, new Map());
 
   /* Plain words, for counting, searching and labels. */
-  md.plain = (text) => String(text || '').replace(/(^|\s)\^[\w-]+[ \t]*$/gm, '').replace(/\^\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/(^|[^\\])\[((?:\\.|[^\[\]\\]|\[[^\[\]]*\])*)\]\{(?:(?:font|size)=[^{}]*)?\}/g, '$1$2').replace(md.MATH, (m, a, b) => a || b).replace(/(^|[^\\])\[((?:\\.|[^\[\]\\])*)\]\([^()\s]+\)/g, '$1$2').replace(/(^|[^\\])\*+/g, '$1').replace(/\\\n/g, ' ').replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  md.plain = (text) => String(text || '').replace(/(^|\s)\^[\w-]+[ \t]*$/gm, '').replace(/\^\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]/g, '').replace(/^\s*(#{1,6}|>)\s+/gm, '').replace(/(^|[^\\])\[((?:\\.|[^\[\]\\]|\[[^\[\]]*\])*)\]\{(?:(?:font=|size=|\.underline|\.ul)[^{}]*)?\}/g, '$1$2').replace(md.MATH, (m, a, b) => a || b).replace(/(^|[^\\])\[((?:\\.|[^\[\]\\])*)\]\([^()\s]+\)/g, '$1$2').replace(/(^|[^\\])\*+/g, '$1').replace(/\\\n/g, ' ').replace(/\\([!-/:-@[-`{-~])/g, '$1');
   md.words = (text) => (md.plain(String(text || '').replace(md.MATH, ' ')).replace(CITES, (m, t) => (md.isCite(t) ? ' ' : m)).match(/[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu) || []).length;
   /* The pages a text links to. */
   md.links = (text) => [...new Set([...String(text || '').matchAll(/\]\(([^()\s:#]+)\.md(?:#[^()\s]*)?\)/g)].map((m) => { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }))];
